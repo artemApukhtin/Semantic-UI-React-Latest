@@ -1,4 +1,4 @@
-import { createEvent, fireEvent } from '@testing-library/dom'
+import { createEvent, fireEvent } from '@testing-library/react'
 import _ from 'lodash'
 
 // ----------------------------------------
