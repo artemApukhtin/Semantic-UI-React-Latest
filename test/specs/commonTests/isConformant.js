@@ -5,9 +5,9 @@ import ReactIs from 'react-is'
 import ReactDOMServer from 'react-dom/server'
 import * as semanticUIReact from 'semantic-ui-react'
 
-import { componentInfoContext } from 'docs/src/utils'
 import {
   assertBodyContains,
+  componentInfo,
   consoleUtil,
   getComponentName,
   getComponentProps,
@@ -58,7 +58,7 @@ export default function isConformant(Component, options = {}) {
     }
   })
 
-  const info = componentInfoContext.byDisplayName[constructorName]
+  const info = componentInfo.byDisplayName[constructorName]
 
   // ----------------------------------------
   // Class and file name

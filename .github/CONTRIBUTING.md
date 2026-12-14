@@ -29,14 +29,8 @@ CONTRIBUTING
   - [Common Tests](#common-tests)
     - [Usage](#usage)
     - [isConformant (required)](#isconformant-required)
-  - [Visual testing](#visual-testing)
 - [State](#state)
   - [AutoControlledComponent](#autocontrolledcomponent)
-- [Documentation](#documentation)
-  - [Website](#website)
-  - [Components](#components)
-  - [Props](#props)
-  - [Examples](#examples)
 - [Releasing](#releasing)
 
 <!-- END doctoc generated TOC please keep comment here to allow auto update -->
@@ -78,8 +72,6 @@ Please follow the [Angular Git Commit Guidelines][8] format.
 >This list is not updated, you should run `yarn run` to see all scripts.
 
 ```sh
-yarn start                 // run doc site
-
 yarn ci                    // run all checks CI runs
 
 yarn test                  // test once
@@ -87,10 +79,6 @@ yarn test:watch            // test on file change
 
 yarn build                 // build everything
 yarn build:dist            // build dist
-yarn build:docs            // build docs
-yarn build:docs-toc        // build toc for markdown files
-
-yarn deploy:docs           // deploy gh-pages doc site
 
 yarn lint                  // lint once
 yarn lint:fix              // lint and attempt to fix
@@ -417,16 +405,6 @@ This is the only required test.  It ensures a consistent baseline for the framew
 1. Base `className`s are applied
 1. Component is exported if public / hidden if private
 
-### Visual testing
-
-We are using [Percy](https://percy.io/) and [Cypress](https://www.cypress.io/) to perform visual testing of our components. To create a new visual
-test there should an example in our docs that can be served by Cypress and a corresponding Cypress test, for example:
-- `cypress/integration/Popup/Popup.visual.js` contains visual tests
-- `docs/src/examples/modules/Popup/Visual/PopupVisualInsideModal.js` contains an example that will be used for visual 
-tests
-
-
-
 ## State
 
 Strive to use stateless functional components when possible:
@@ -456,82 +434,6 @@ class MyComponent extends Component {
 TODO
 
 >For now, you should reference Dropdown as an example implementation. You can also consult the comments in AutoControlledComponent.js for more background.
-
-## Documentation
-
-- [Website](#website)
-- [Components](#components)
-- [Props](#props)
-- [Examples](#examples)
-
-Our docs are generated from docblock comments, `propTypes`, and hand-written examples.
-
-### Website
-
-Developing against the doc site is a good way to try your component as you build it. Run the doc site with:
-
-```sh
-yarn start
-```
-
-### Components
-
-A docblock should appear above a component class or function to describe it:
-
-```js
-/**
- * A <Select /> is sugar for <Dropdown selection />.
- * @see Dropdown
- */
-function Select(props) {
-  return <Dropdown {...props} selection />
-}
-```
-
-### Props
-
-A docblock should appear above each prop in `propTypes` to describe them:
-
->Limited props shown for brevity.
-
-```js
-Label.propTypes = {
-  /** An element type to render as (string or function). */
-  as: PropTypes.elementType,
-
-  /** A label can reduce its complexity. */
-  basic: PropTypes.bool,
-
-  /** Primary content. */
-  children: PropTypes.node,
-
-  /** Additional classes. */
-  className: PropTypes.string,
-
-  /** Color of the label. */
-  color: PropTypes.oneOf(Label._meta.props.color),
-
-  /** Place the label in one of the upper corners . */
-  corner: PropTypes.oneOfType([
-    PropTypes.bool,
-    PropTypes.oneOf(['left', 'right']),
-  ]),
-
-  /** Add an icon by icon className or pass an <Icon /> */
-  icon: PropTypes.oneOfType([
-    PropTypes.string,
-    PropTypes.element,
-  ]),
-}
-```
-
-### Examples
-
->This section is lacking in instruction as the docs are set to be overhauled (PRs welcome!).
-
-Usage examples for a component live in `docs/src/examples`.  The examples follow the SUI doc site examples.
-
-Adding documentation for new components is a bit tedious.  The best way to do this (for now) is to copy an existing component's and update them.
 
 ## Releasing
 

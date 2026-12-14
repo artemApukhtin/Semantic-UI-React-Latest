@@ -6,7 +6,6 @@ const { paths } = config
 const webpackConfig = {
   mode: 'development',
   externals: {
-    '@babel/standalone': 'Babel',
     lodash: '_',
     react: 'React',
     'react-dom': 'ReactDOM',

@@ -41,7 +41,6 @@ jobs:
           paths:
             - project
             - .cache/chrome
-            - .cache/Cypress
 
   test:
     <<: *docker_defaults
@@ -70,20 +69,6 @@ jobs:
           name: Lint
           command: yarn lint
 
-  cypress:
-    <<: *docker_defaults
-    steps:
-      - attach_workspace:
-          at: ~/
-      - run:
-          name: Build
-          command: yarn build:docs
-          environment:
-            STAGING: true
-      - run:
-          name: Cypress run
-          command: yarn start-server-and-test 'yarn serve -l -p 3000 -S docs/dist' 3000 'yarn percy exec -- cypress run'
-
 workflows:
   version: 2
   main:
@@ -93,8 +78,5 @@ workflows:
           requires:
             - bootstrap
       - lint:
-          requires:
-            - bootstrap
-      - cypress:
           requires:
             - bootstrap

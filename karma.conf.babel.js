@@ -1,12 +1,9 @@
-import fs from 'fs'
 import puppeteer from 'puppeteer'
 
 import config from './config'
 import webpackConfig from './webpack.karma.config'
 
 process.env.CHROME_BIN = puppeteer.executablePath()
-
-const { paths } = config
 
 const formatError = (msg) => {
   // filter out empty lines and node_modules
@@ -56,29 +53,15 @@ export default (karmaConfig) => {
       },
     },
     files: [
-      './node_modules/@babel/standalone/babel.js',
       './node_modules/lodash/lodash.js',
       './node_modules/react/umd/react.development.js',
       './node_modules/react-dom/umd/react-dom.development.js',
       './node_modules/react-dom/umd/react-dom-server.browser.development.js',
 
-      { pattern: 'docs/public/logo.png', watched: false, included: false, served: true },
-      { pattern: 'docs/public/**/*.jpg', watched: false, included: false, served: true },
-      { pattern: 'docs/public/**/*.png', watched: false, included: false, served: true },
       './test/tests.bundle.js',
     ],
     formatError,
     frameworks: ['mocha'],
-    // make karma serve all files that the web server does: /* => /docs/app/*
-    proxies: fs.readdirSync(paths.docsPublic()).reduce((acc, file) => {
-      const isDir = fs.statSync(paths.docsPublic(file)).isDirectory()
-      const trailingSlash = isDir ? '/' : ''
-
-      const original = `/${file}${trailingSlash}`
-      acc[original] = `/base/docs/public/${file}${trailingSlash}`
-
-      return acc
-    }, {}),
     reporters: ['mocha', 'coverage'],
     reportSlowerThan: 100,
     singleRun: true,
