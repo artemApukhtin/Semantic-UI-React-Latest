@@ -21,7 +21,9 @@ export default function forwardsRef(Component, options = {}) {
 
     it('a render function is anonymous', () => {
       const innerFunctionName = RootComponent.render.name
-      expect(innerFunctionName).toBe('')
+
+      // React 19 in development assigns "displayName" of forwardRef() component to its render function
+      expect(['', RootComponent.displayName]).toContain(innerFunctionName)
     })
 
     it(`forwards ref to "${tagName}"`, () => {

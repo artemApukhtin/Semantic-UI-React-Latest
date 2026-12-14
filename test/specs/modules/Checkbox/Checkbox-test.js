@@ -188,8 +188,8 @@ describe('Checkbox', () => {
       autoFocus: (input) => expect(document.activeElement).toBe(input),
       checked: (input) => expect(input).toBeChecked(),
       defaultValue: (input) => expect(input).toHaveAttribute('value', 'radio'),
-      // React sets "selected" as a DOM property, not as an attribute
-      selected: (input) => expect(input.selected).toBe('radio'),
+      // React 19 renders "selected" as an attribute on elements other than <option>
+      selected: (input) => expect(input).toHaveAttribute('selected'),
     }
 
     _.forEach(props, (propName) => {

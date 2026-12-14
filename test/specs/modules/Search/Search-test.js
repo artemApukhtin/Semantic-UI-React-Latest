@@ -801,12 +801,15 @@ describe('Search', () => {
 
     // How a prop passed to React is observable on the rendered <input>
     const booleanDOMProperties = ['checked', 'defaultChecked', 'multiple', 'readOnly', 'required']
-    const DOMProperties = ['selected', 'value']
+    const DOMProperties = ['value']
 
     const assertInputProp = (input, propName, propValue) => {
       if (propName === 'autoFocus') {
         // React does not render the attribute, it focuses the element on mount instead
         expect(input).toHaveFocus()
+      } else if (propName === 'selected') {
+        // React 19 renders "selected" as an attribute on elements other than <option>
+        expect(input).toHaveAttribute('selected')
       } else if (_.includes(booleanProps, propName)) {
         expect(input[propName]).toBe(propValue)
       } else if (_.includes(booleanDOMProperties, propName)) {

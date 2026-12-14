@@ -34,7 +34,13 @@ const plugins = [
   [
     'transform-next-use-client',
     {
-      customClientImports: ['useAutoControlledValue', 'useEventCallback', 'useMergedRefs'],
+      customClientImports: [
+        'useAutoControlledValue',
+        'useEventCallback',
+        'useEventListener',
+        'useEventStack',
+        'useMergedRefs',
+      ],
     },
   ],
   // CJS modules are not tree-shakable in any bundler by default

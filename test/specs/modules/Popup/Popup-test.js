@@ -1,7 +1,7 @@
+import { offset as offsetMiddleware } from '@floating-ui/react'
 import { fireEvent, render, waitFor } from '@testing-library/react'
 import _ from 'lodash'
 import React from 'react'
-import { Popper } from 'react-popper'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { SUI } from 'src/lib'
@@ -11,27 +11,6 @@ import PopupHeader from 'src/modules/Popup/PopupHeader'
 import PopupContent from 'src/modules/Popup/PopupContent'
 import * as common from 'test/specs/commonTests'
 import { domEvent } from 'test/utils'
-
-// Heads up!
-// Props of the rendered "Popper" element are read from React's fiber tree to assert the configuration
-// that is passed to Popper.js when it does not have an observable effect in jsdom.
-// Spies cannot be used there:
-// - "vi.mock('react-popper')" has no effect as "test/setup.js" imports the library before this file,
-//   so "Popup" is already evaluated with the original "Popper"
-// - "vi.spyOn(React, 'createElement')" has no effect as "Popup" uses "import * as React", i.e. the
-//   ESM namespace of the CJS module that has own (non-live) bindings
-const getLastPopperProps = () => {
-  // eslint-disable-next-line no-use-before-define
-  const popperElement = getPopperElement()
-  const fiberKey = Object.keys(popperElement).find((key) => key.startsWith('__reactFiber$'))
-  let fiber = popperElement[fiberKey]
-
-  while (fiber && fiber.type !== Popper) {
-    fiber = fiber.return
-  }
-
-  return fiber.memoizedProps
-}
 
 // ----------------------------------------
 // Helpers
@@ -44,10 +23,23 @@ const assertIn = (node, selector, isPresent = true) => {
 }
 const assertInBody = (...args) => assertIn(document.body, ...args)
 
-// A wrapping "div" that is positioned by Popper.js
+// A wrapping "div" that is positioned by Floating UI
 const getPopperElement = () => document.querySelector('.ui.popup').parentElement
 
-// jsdom has no layout: fakes the sizes that are used by Popper.js to compute positioning
+const setReferenceRect = (reference, { height, left, top, width }) => {
+  reference.getBoundingClientRect.mockReturnValue({
+    bottom: top + height,
+    height,
+    left,
+    right: left + width,
+    top,
+    width,
+    x: left,
+    y: top,
+  })
+}
+
+// jsdom has no layout: fakes the sizes that are used by Floating UI to compute positioning
 const mockLayout = ({ popperSize = 0, referenceRect, viewportSize = 1000 }) => {
   vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(viewportSize)
   vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(viewportSize)
@@ -55,13 +47,8 @@ const mockLayout = ({ popperSize = 0, referenceRect, viewportSize = 1000 }) => {
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(popperSize)
 
   const reference = document.createElement('div')
-  vi.spyOn(reference, 'getBoundingClientRect').mockReturnValue({
-    ...referenceRect,
-    x: referenceRect.left,
-    y: referenceRect.top,
-    bottom: referenceRect.top + referenceRect.height,
-    right: referenceRect.left + referenceRect.width,
-  })
+  vi.spyOn(reference, 'getBoundingClientRect')
+  setReferenceRect(reference, referenceRect)
 
   return reference
 }
@@ -150,23 +137,13 @@ describe('Popup', () => {
   })
 
   describe('eventsEnabled ', () => {
-    // Popper.js subscribes to these events to update positioning
-    const popperListenerOptions = { passive: true }
-
+    // Floating UI subscribes to these events to update positioning
     it(`is "true" by default`, () => {
       const addEventListener = vi.spyOn(window, 'addEventListener')
       render(<Popup open />)
 
-      expect(addEventListener).toHaveBeenCalledWith(
-        'scroll',
-        expect.any(Function),
-        popperListenerOptions,
-      )
-      expect(addEventListener).toHaveBeenCalledWith(
-        'resize',
-        expect.any(Function),
-        popperListenerOptions,
-      )
+      expect(addEventListener).toHaveBeenCalledWith('scroll', expect.any(Function))
+      expect(addEventListener).toHaveBeenCalledWith('resize', expect.any(Function))
     })
 
     it(`can be set to "false"`, () => {
@@ -174,16 +151,8 @@ describe('Popup', () => {
       render(<Popup eventsEnabled={false} open />)
 
       assertInBody('.ui.popup.visible')
-      expect(addEventListener).not.toHaveBeenCalledWith(
-        'scroll',
-        expect.any(Function),
-        popperListenerOptions,
-      )
-      expect(addEventListener).not.toHaveBeenCalledWith(
-        'resize',
-        expect.any(Function),
-        popperListenerOptions,
-      )
+      expect(addEventListener).not.toHaveBeenCalledWith('scroll', expect.any(Function))
+      expect(addEventListener).not.toHaveBeenCalledWith('resize', expect.any(Function))
     })
   })
 
@@ -271,14 +240,51 @@ describe('Popup', () => {
   })
 
   describe('offset', () => {
-    it('passes values to Popper', () => {
-      render(<Popup content='foo' open offset={[50, 100]} position='bottom right' />)
+    const renderPopup = (props) => {
+      const context = mockLayout({
+        popperSize: 100,
+        referenceRect: { top: 300, left: 300, height: 10, width: 10 },
+      })
 
-      const { modifiers } = getLastPopperProps()
-      const offset = _.find(modifiers, (m) => m.name === 'offset')
+      render(<Popup content='foo' context={context} open position='bottom left' {...props} />)
+    }
 
-      expect(offset).toHaveProperty('options', expect.objectContaining({ offset: [50, 100] }))
-      expect(offset).toHaveProperty('enabled', true)
+    it('is not applied by default', async () => {
+      renderPopup()
+
+      await waitFor(() => {
+        expect(getPopperElement().style.transform).toBe('translate(300px, 310px)')
+      })
+    })
+
+    it('applies [skidding, distance] values', async () => {
+      renderPopup({ offset: [50, 100] })
+
+      await waitFor(() => {
+        expect(getPopperElement().style.transform).toBe('translate(350px, 410px)')
+      })
+    })
+
+    it('applies a distance only', async () => {
+      renderPopup({ offset: [0, 20] })
+
+      await waitFor(() => {
+        expect(getPopperElement().style.transform).toBe('translate(300px, 330px)')
+      })
+    })
+
+    it('accepts a function', async () => {
+      const offset = vi.fn(() => [5, 10])
+      renderPopup({ offset })
+
+      await waitFor(() => {
+        expect(getPopperElement().style.transform).toBe('translate(305px, 320px)')
+      })
+      expect(offset).toHaveBeenCalledWith({
+        placement: 'bottom-start',
+        popper: expect.objectContaining({ height: 100, width: 100 }),
+        reference: expect.objectContaining({ height: 10, width: 10 }),
+      })
     })
   })
 
@@ -392,7 +398,7 @@ describe('Popup', () => {
 
   describe('pinned', () => {
     // The reference is close to the top of the viewport: the popup does not fit above it and
-    // "flip" modifier of Popper.js moves it below the reference
+    // "flip" middleware of Floating UI moves it below the reference
     const renderPopup = (props) => {
       const context = mockLayout({
         popperSize: 100,
@@ -411,18 +417,18 @@ describe('Popup', () => {
       expect(document.querySelector('.ui.popup')).not.toHaveClass('top')
     })
 
-    it(`disables "flip" modifier in PopperJS when is "true"`, async () => {
+    it(`disables "flip" middleware in Floating UI when is "true"`, async () => {
       renderPopup({ pinned: true })
 
-      // waits for positioning by Popper.js
+      // waits for positioning by Floating UI
       await waitFor(() => {
-        expect(getPopperElement().style.transform).toMatch(/translate/)
+        expect(getPopperElement().style.transform).toBe('translate(10px, -90px)')
       })
       expect(document.querySelector('.ui.popup')).toHaveClass('top', 'left')
       expect(document.querySelector('.ui.popup')).not.toHaveClass('bottom')
     })
 
-    it(`enables "flip" modifier in PopperJS when is "false"`, async () => {
+    it(`enables "flip" middleware in Floating UI when is "false"`, async () => {
       renderPopup({ pinned: false })
 
       await waitFor(() => {
@@ -434,11 +440,10 @@ describe('Popup', () => {
 
   describe('position', () => {
     _.forEach(positionsMapping, (placement, position) => {
-      it(`passes the "${position}" as "${placement}" to Popper`, () => {
+      it(`passes the "${position}" as "${placement}" to Floating UI`, () => {
         render(<Popup open position={position} />)
 
-        expect(getLastPopperProps()).toHaveProperty('placement', placement)
-        // a className is computed from the placement of Popper
+        // a className is computed from the placement of Floating UI
         expect(document.querySelector('.ui.popup')).toHaveClass(...position.split(' '))
       })
     })
@@ -448,14 +453,12 @@ describe('Popup', () => {
     it(`is not defiend by default`, () => {
       render(<Popup open />)
 
-      expect(getLastPopperProps()).not.toHaveProperty('positionFixed')
       expect(getPopperElement()).toHaveStyle({ position: 'absolute' })
     })
 
     it(`can be set to "true"`, () => {
       render(<Popup positionFixed open />)
 
-      expect(getLastPopperProps()).toHaveProperty('strategy', 'fixed')
       expect(getPopperElement()).toHaveStyle({ position: 'fixed' })
     })
   })
@@ -466,7 +469,6 @@ describe('Popup', () => {
 
       const popperNode = getPopperElement()
 
-      // zIndex transfer is done in a Popper modifier which will be executed in next frame
       await waitFor(() => {
         expect(popperNode.style.zIndex).toBe('5000')
       })
@@ -477,8 +479,7 @@ describe('Popup', () => {
 
       const popperNode = getPopperElement()
 
-      // zIndex transfer is done in a Popper modifier which will be executed in next frame,
-      // waits until Popper.js has positioned the element
+      // waits until Floating UI has positioned the element
       await waitFor(() => {
         expect(popperNode.style.transform).toMatch(/translate/)
       })
@@ -504,35 +505,81 @@ describe('Popup', () => {
     })
   })
 
-  describe('popperModifiers', () => {
-    it('are passed to Popper', () => {
-      const modifierOffset = { name: 'offset', options: { offset: [0, 10] } }
-      const modifierPreventOverflow = { name: 'preventOverflow', options: { padding: 0 } }
-      render(<Popup popperModifiers={[modifierOffset, modifierPreventOverflow]} open />)
+  describe('popperMiddleware', () => {
+    it('is applied after built-in middleware', async () => {
+      const context = mockLayout({
+        popperSize: 100,
+        referenceRect: { top: 300, left: 300, height: 10, width: 10 },
+      })
 
-      expect(getLastPopperProps().modifiers).toEqual(
-        expect.arrayContaining([modifierOffset, modifierPreventOverflow]),
+      render(
+        <Popup
+          content='foo'
+          context={context}
+          open
+          popperMiddleware={[offsetMiddleware(20)]}
+          position='bottom left'
+        />,
       )
+
+      await waitFor(() => {
+        expect(getPopperElement().style.transform).toBe('translate(300px, 330px)')
+      })
     })
   })
 
   describe('popperDependencies', () => {
-    // TODO: find a way to implement these tests
-    // it('will call "scheduleUpdate" if dependencies changed', () => {
-    //   wrapperMount(<Popup popperDependencies={[1, 2, 3]} />)
-    //   const scheduleUpdate = sandbox.spy(wrapper.instance(), 'handleUpdate')
-    //
-    //   wrapper.setProps({ popperDependencies: [2, 3, 4] })
-    //   scheduleUpdate.should.have.been.calledOnce()
-    // })
-    //
-    // it('will skip "scheduleUpdate" if dependencies are same', () => {
-    //   wrapperMount(<Popup popperDependencies={[1, 2, 3]} />)
-    //   const scheduleUpdate = sandbox.spy(wrapper.instance(), 'handleUpdate')
-    //
-    //   wrapper.setProps({ popperDependencies: [1, 2, 3] })
-    //   scheduleUpdate.should.have.not.been.called()
-    // })
+    const renderPopup = (props) => {
+      const context = mockLayout({
+        popperSize: 100,
+        referenceRect: { top: 300, left: 300, height: 10, width: 10 },
+      })
+      const element = (nextProps) => (
+        <Popup
+          content='foo'
+          context={context}
+          eventsEnabled={false}
+          open
+          position='bottom left'
+          {...props}
+          {...nextProps}
+        />
+      )
+      const { rerender } = render(element())
+
+      return { context, rerender: (nextProps) => rerender(element(nextProps)) }
+    }
+
+    it('updates a position if dependencies are changed', async () => {
+      const { context, rerender } = renderPopup({ popperDependencies: [1] })
+
+      await waitFor(() => {
+        expect(getPopperElement().style.transform).toBe('translate(300px, 310px)')
+      })
+
+      setReferenceRect(context, { top: 300, left: 400, height: 10, width: 10 })
+      rerender({ popperDependencies: [2] })
+
+      await waitFor(() => {
+        expect(getPopperElement().style.transform).toBe('translate(400px, 310px)')
+      })
+    })
+
+    it('skips an update if dependencies are the same', async () => {
+      const { context, rerender } = renderPopup({ popperDependencies: [1] })
+
+      await waitFor(() => {
+        expect(getPopperElement().style.transform).toBe('translate(300px, 310px)')
+      })
+
+      setReferenceRect(context, { top: 300, left: 400, height: 10, width: 10 })
+      rerender({ popperDependencies: [1] })
+
+      await new Promise((resolve) => {
+        setTimeout(resolve, 50)
+      })
+      expect(getPopperElement().style.transform).toBe('translate(300px, 310px)')
+    })
   })
 
   describe('size', () => {

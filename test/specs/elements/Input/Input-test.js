@@ -35,7 +35,8 @@ const assertInputProp = (input, propName, propValue) => {
       break
 
     case 'selected':
-      expect(input.selected).toBeTruthy()
+      // React 19 renders "selected" as an attribute on elements other than <option>
+      expect(input).toHaveAttribute('selected')
       break
 
     case 'disabled':

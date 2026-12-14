@@ -136,7 +136,7 @@ describe('Sidebar', () => {
   })
 
   describe('target', () => {
-    it('is passed to the EventListener component', () => {
+    it('is used as a target of the click listener', () => {
       const target = document.createElement('div')
       const onHide = vi.fn()
 
