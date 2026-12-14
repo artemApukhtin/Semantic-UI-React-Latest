@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest'
+
 import { computeClassNamesDifference } from 'src/lib/hooks/useClassNamesOnNode'
 
 const fixtures = [
@@ -24,10 +26,10 @@ const fixtures = [
 describe('computeClassNamesDifference', () => {
   it('computes className difference', () => {
     fixtures.forEach((fixture) => {
-      computeClassNamesDifference(
-        fixture.prevClasses,
-        fixture.currentClasses,
-      ).should.have.deep.members([fixture.forAdd, fixture.forRemoval])
+      expect(computeClassNamesDifference(fixture.prevClasses, fixture.currentClasses)).toEqual([
+        fixture.forAdd,
+        fixture.forRemoval,
+      ])
     })
   })
 })

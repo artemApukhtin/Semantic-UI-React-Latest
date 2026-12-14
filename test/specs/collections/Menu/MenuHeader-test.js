@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import MenuHeader from 'src/collections/Menu/MenuHeader'
 import * as common from 'test/specs/commonTests'
 

@@ -1,13 +1,15 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
 import { canFit } from 'src/modules/Modal/utils'
 
 describe('canFit', () => {
   const innerHeight = window.innerHeight
 
-  before(() => {
+  beforeAll(() => {
     window.innerHeight = 1000
   })
 
-  after(() => {
+  afterAll(() => {
     window.innerHeight = innerHeight
   })
 
@@ -19,7 +21,7 @@ describe('canFit', () => {
       { rect: { height: 850 }, fit: true },
       { rect: { height: 800 }, fit: true },
     ].forEach((check) => {
-      canFit(check.rect).should.be.equal(check.fit)
+      expect(canFit(check.rect)).toBe(check.fit)
     })
   })
 })

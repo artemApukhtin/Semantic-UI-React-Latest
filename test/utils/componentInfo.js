@@ -2,11 +2,12 @@
  * Component meta information derived from the file structure of "src", i.e.:
  * "src/elements/Button/Button.js" and "src/elements/List/ListItem.js".
  */
-const componentsContext = require.context(
-  '../../src',
-  true,
-  /^\.\/(addons|collections|elements|modules|views)\/\w+\/[A-Z]\w*\.js$/,
-)
+const componentsContext = {
+  keys: () =>
+    Object.keys(
+      import.meta.glob('../../src/{addons,collections,elements,modules,views}/*/[A-Z]*.js'),
+    ).map((key) => key.replace('../../src', '.')),
+}
 
 const getComponentInfo = (key) => {
   const [, type, dirname, filenameWithoutExt] = key.match(/^\.\/(\w+)\/(\w+)\/(\w+)\.js$/)

@@ -1,6 +1,8 @@
+import { render } from '@testing-library/react'
 import faker from 'faker'
 import _ from 'lodash'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import { SUI } from 'src/lib'
 import Statistic from 'src/views/Statistic/Statistic'
@@ -49,10 +51,11 @@ describe('Statistic', () => {
 
   describe('text', () => {
     it('passes value to StatisticValue', () => {
-      shallow(<Statistic text value='foo' />)
-        .find('StatisticValue')
-        .first()
-        .should.have.prop('text', true)
+      const { container } = render(<Statistic text value='foo' />)
+      const value = container.querySelector('.statistic > .value')
+
+      expect(value).toHaveClass('text')
+      expect(value).toHaveTextContent('foo')
     })
   })
 })

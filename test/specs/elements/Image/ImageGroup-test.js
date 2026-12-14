@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import ImageGroup from 'src/elements/Image/ImageGroup'
 import { SUI } from 'src/lib'
 import * as common from 'test/specs/commonTests'

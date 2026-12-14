@@ -1,5 +1,7 @@
+import { render } from '@testing-library/react'
 import faker from 'faker'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import Loader from 'src/elements/Loader/Loader'
 import { SUI } from 'src/lib'
@@ -22,19 +24,25 @@ describe('Loader', () => {
 
   describe('text (class)', () => {
     it('omitted by default', () => {
-      shallow(<Loader />).should.not.have.className('text')
+      const { container } = render(<Loader />)
+
+      expect(container.firstElementChild).not.toHaveClass('text')
     })
 
     it('add class when has children', () => {
       const text = faker.hacker.phrase()
 
-      shallow(<Loader>{text}</Loader>).should.have.className('text')
+      const { container } = render(<Loader>{text}</Loader>)
+
+      expect(container.firstElementChild).toHaveClass('text')
     })
 
     it('add class when has content prop', () => {
       const text = faker.hacker.phrase()
 
-      shallow(<Loader content={text} />).should.have.className('text')
+      const { container } = render(<Loader content={text} />)
+
+      expect(container.firstElementChild).toHaveClass('text')
     })
   })
 })

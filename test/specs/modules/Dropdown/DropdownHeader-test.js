@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import DropdownHeader from 'src/modules/Dropdown/DropdownHeader'
 import * as common from 'test/specs/commonTests'
 

@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import Table from 'src/collections/Table/Table'
 import TableBody from 'src/collections/Table/TableBody'
@@ -66,18 +68,18 @@ describe('Table', () => {
 
   describe('as', () => {
     it('renders as a table by default', () => {
-      shallow(<Table />).should.have.tagName('table')
+      const { container } = render(<Table />)
+
+      expect(container.firstElementChild.tagName).toBe('TABLE')
     })
   })
 
   describe('shorthand', () => {
-    let wrapper
     let thead
     let tbody
     let tfoot
 
     beforeEach(() => {
-      wrapper = undefined
       thead = undefined
       tbody = undefined
       tfoot = undefined
@@ -121,56 +123,56 @@ describe('Table', () => {
       { key: 1, cells: ['First Name', 'Last Name'] },
     ]
 
-    const wrapperMount = (props) => {
-      wrapper = mount(<Table {...props} />)
+    const renderTable = (props) => {
+      const { container } = render(<Table {...props} />)
 
-      thead = wrapper.find('thead')
-      tbody = wrapper.find('tbody')
-      tfoot = wrapper.find('tfoot')
+      thead = container.querySelectorAll('thead')
+      tbody = container.querySelectorAll('tbody')
+      tfoot = container.querySelectorAll('tfoot')
     }
 
     it('renders empty tbody with no shorthand', () => {
-      wrapperMount()
+      renderTable()
 
-      thead.should.have.lengthOf(0)
+      expect(thead).toHaveLength(0)
 
-      tbody.should.have.lengthOf(1)
-      tbody.find('tr').should.have.lengthOf(0)
+      expect(tbody).toHaveLength(1)
+      expect(tbody[0].querySelectorAll('tr')).toHaveLength(0)
 
-      tfoot.should.have.lengthOf(0)
+      expect(tfoot).toHaveLength(0)
     })
 
     it('renders the table', () => {
-      wrapperMount({ headerRow, renderBodyRow, footerRow, tableData })
+      renderTable({ headerRow, renderBodyRow, footerRow, tableData })
 
-      thead.should.have.lengthOf(1)
-      thead.find('tr').should.have.lengthOf(1)
-      thead.find('tr').find('th').should.have.lengthOf(headerRow.length)
+      expect(thead).toHaveLength(1)
+      expect(thead[0].querySelectorAll('tr')).toHaveLength(1)
+      expect(thead[0].querySelectorAll('tr th')).toHaveLength(headerRow.length)
 
-      tbody.should.have.lengthOf(1)
-      tbody.find('tr').should.have.lengthOf(tableData.length)
-      tbody.find('tr').first().find('td').should.have.lengthOf(3)
+      expect(tbody).toHaveLength(1)
+      expect(tbody[0].querySelectorAll('tr')).toHaveLength(tableData.length)
+      expect(tbody[0].querySelector('tr').querySelectorAll('td')).toHaveLength(3)
 
-      tfoot.should.have.lengthOf(1)
-      tfoot.find('tr').should.have.lengthOf(1)
-      tfoot.find('tr').find('td').should.have.lengthOf(footerRow.length)
+      expect(tfoot).toHaveLength(1)
+      expect(tfoot[0].querySelectorAll('tr')).toHaveLength(1)
+      expect(tfoot[0].querySelectorAll('tr td')).toHaveLength(footerRow.length)
     })
 
     it('renders the table with 2 lines header', () => {
-      wrapperMount({ renderBodyRow: renderBodyRowWithSpan, footerRow, tableData, headerRows })
+      renderTable({ renderBodyRow: renderBodyRowWithSpan, footerRow, tableData, headerRows })
 
-      thead.should.have.lengthOf(1)
-      thead.find('tr').should.have.lengthOf(2)
-      thead.find('tr').at(0).find('th').should.have.lengthOf(3)
-      thead.find('tr').at(1).find('th').should.have.lengthOf(2)
+      expect(thead).toHaveLength(1)
+      expect(thead[0].querySelectorAll('tr')).toHaveLength(2)
+      expect(thead[0].querySelectorAll('tr')[0].querySelectorAll('th')).toHaveLength(3)
+      expect(thead[0].querySelectorAll('tr')[1].querySelectorAll('th')).toHaveLength(2)
 
-      tbody.should.have.lengthOf(1)
-      tbody.find('tr').should.have.lengthOf(tableData.length)
-      tbody.find('tr').first().find('td').should.have.lengthOf(4)
+      expect(tbody).toHaveLength(1)
+      expect(tbody[0].querySelectorAll('tr')).toHaveLength(tableData.length)
+      expect(tbody[0].querySelector('tr').querySelectorAll('td')).toHaveLength(4)
 
-      tfoot.should.have.lengthOf(1)
-      tfoot.find('tr').should.have.lengthOf(1)
-      tfoot.find('tr').find('td').should.have.lengthOf(footerRow.length)
+      expect(tfoot).toHaveLength(1)
+      expect(tfoot[0].querySelectorAll('tr')).toHaveLength(1)
+      expect(tfoot[0].querySelectorAll('tr td')).toHaveLength(footerRow.length)
     })
   })
 })

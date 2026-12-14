@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import StatisticLabel from 'src/views/Statistic/StatisticLabel'
 import * as common from 'test/specs/commonTests'
 

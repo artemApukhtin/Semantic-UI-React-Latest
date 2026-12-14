@@ -1,8 +1,9 @@
+import { fireEvent, render } from '@testing-library/react'
 import faker from 'faker'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
 import DropdownItem from 'src/modules/Dropdown/DropdownItem'
 import Flag from 'src/elements/Flag'
 
@@ -46,85 +47,83 @@ describe('DropdownItem', () => {
   })
 
   describe('aria', () => {
+    const renderItem = (props) => render(<DropdownItem {...props} />).container.firstElementChild
+
     it('should render DropdownItem as role=option', () => {
-      const wrapper = shallow(<DropdownItem />)
-      wrapper.should.have.prop('role', 'option')
+      expect(renderItem()).toHaveAttribute('role', 'option')
     })
     it('should render DropdownItem with children as role=option', () => {
-      const wrapper = shallow(<DropdownItem>Text</DropdownItem>)
-      wrapper.should.have.prop('role', 'option')
+      expect(renderItem({ children: 'Text' })).toHaveAttribute('role', 'option')
     })
     it('should render DropdownItem with description as role=option', () => {
-      const wrapper = shallow(<DropdownItem description='Text' />)
-      wrapper.should.have.prop('role', 'option')
+      expect(renderItem({ description: 'Text' })).toHaveAttribute('role', 'option')
     })
     it('should render disabled DropdownItem with aria-disabled', () => {
-      const wrapper = shallow(<DropdownItem disabled />)
-      wrapper.should.have.prop('aria-disabled', true)
+      expect(renderItem({ disabled: true })).toHaveAttribute('aria-disabled', 'true')
     })
     it('should render normal DropdownItem without aria-disabled', () => {
-      const wrapper = shallow(<DropdownItem />)
-      wrapper.should.not.have.prop('aria-disabled')
+      expect(renderItem()).not.toHaveAttribute('aria-disabled')
     })
     it('should render active DropdownItem with aria-checked', () => {
-      const wrapper = shallow(<DropdownItem active />)
-      wrapper.should.have.prop('aria-checked', true)
+      expect(renderItem({ active: true })).toHaveAttribute('aria-checked', 'true')
     })
     it('should render normal DropdownItem without aria-disabled', () => {
-      const wrapper = shallow(<DropdownItem />)
-      wrapper.should.not.have.prop('aria-checked')
+      expect(renderItem()).not.toHaveAttribute('aria-checked')
     })
     it('should render selected DropdownItem with aria-selected', () => {
-      const wrapper = shallow(<DropdownItem selected />)
-      wrapper.should.have.prop('aria-selected', true)
+      expect(renderItem({ selected: true })).toHaveAttribute('aria-selected', 'true')
     })
     it('should render normal DropdownItem without aria-selected', () => {
-      const wrapper = shallow(<DropdownItem />)
-      wrapper.should.not.have.prop('aria-selected')
+      expect(renderItem()).not.toHaveAttribute('aria-selected')
     })
   })
 
   describe('description', () => {
     it('adds className="description" to element shorthand', () => {
-      shallow(<DropdownItem description={<strong />} />).should.have.descendants(
-        'strong.description',
-      )
+      const { container } = render(<DropdownItem description={<strong />} />)
+
+      expect(container.querySelector('strong.description')).toBeInTheDocument()
     })
   })
 
   describe('text', () => {
     it('adds className="text" to element shorthand', () => {
-      shallow(<DropdownItem text={<strong />} />).should.have.descendants('strong.text')
+      const { container } = render(<DropdownItem text={<strong />} />)
+
+      expect(container.querySelector('strong.text')).toBeInTheDocument()
     })
   })
 
   describe('content', () => {
     it('renders text if no content', () => {
-      const wrapper = shallow(<DropdownItem text='hey' />)
+      const { container } = render(<DropdownItem text='hey' />)
 
-      wrapper.text().should.include('hey')
+      expect(container.firstElementChild.textContent).toContain('hey')
     })
 
     it('renders content if present', () => {
-      const wrapper = shallow(<DropdownItem text='hey' content='you' />)
+      const { container } = render(<DropdownItem text='hey' content='you' />)
 
-      wrapper.text().should.not.include('hey')
-      wrapper.text().should.include('you')
+      expect(container.firstElementChild.textContent).not.toContain('hey')
+      expect(container.firstElementChild.textContent).toContain('you')
     })
   })
 
   describe('onClick', () => {
     it('is called with (e, props) when clicked', () => {
-      const onClick = sandbox.spy()
+      const onClick = vi.fn()
 
       const value = faker.hacker.phrase()
-      const event = { target: null }
       const props = { value, 'data-foo': 'bar' }
 
-      shallow(<DropdownItem onClick={onClick} {...props} />).simulate('click', event)
+      const { container } = render(<DropdownItem onClick={onClick} {...props} />)
+      fireEvent.click(container.firstElementChild)
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch(event, props)
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click', target: container.firstElementChild }),
+        expect.objectContaining(props),
+      )
     })
   })
 })

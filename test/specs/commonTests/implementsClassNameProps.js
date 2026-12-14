@@ -1,9 +1,13 @@
 import React from 'react'
 import _ from 'lodash'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import { consoleUtil } from 'test/utils'
 import {
+  assertHasClassName,
+  assertHasNoClassName,
   classNamePropValueBeforePropName,
+  getClassName,
   noClassNameFromBoolProps,
   noDefaultClassNameFromProp,
 } from './classNameHelpers'
@@ -54,23 +58,22 @@ export const propKeyOnlyToClassName = (Component, propKey, options = {}) => {
     it('adds prop name to className', () => {
       consoleUtil.disableOnce()
 
-      const element = React.createElement(Component, { ...requiredProps, [propKey]: true })
-      const wrapper = mount(element)
-      const elementClassName = wrapper.childAt(0).getDOMNode().className
+      const elementClassName = getClassName(
+        React.createElement(Component, { ...requiredProps, [propKey]: true }),
+      )
 
-      // ".should.have.className" with "mount" renderer does not handle properly cases when "className" contains
-      // multiple classes.
-      expect(elementClassName).include(className)
+      expect(elementClassName).toContain(className)
     })
 
     it('does not add prop value to className', () => {
       consoleUtil.disableOnce()
 
       const value = 'foo-bar-baz'
-      const element = React.createElement(Component, { ...requiredProps, [propKey]: value })
-      const wrapper = mount(element)
+      const elementClassName = getClassName(
+        React.createElement(Component, { ...requiredProps, [propKey]: value }),
+      )
 
-      wrapper.childAt(0).should.not.have.className(value)
+      assertHasNoClassName(elementClassName, value)
     })
   })
 }
@@ -101,20 +104,24 @@ export const propKeyOrValueAndKeyToClassName = (Component, propKey, propValues, 
     })
 
     it('adds only the name to className when true', () => {
-      const wrapper = mount(React.createElement(Component, { ...requiredProps, [propKey]: true }))
+      const elementClassName = getClassName(
+        React.createElement(Component, { ...requiredProps, [propKey]: true }),
+      )
 
-      wrapper.should.have.className(className)
+      assertHasClassName(elementClassName, className)
     })
 
     it('adds no className when false', () => {
-      const wrapper = mount(React.createElement(Component, { ...requiredProps, [propKey]: false }))
+      const elementClassName = getClassName(
+        React.createElement(Component, { ...requiredProps, [propKey]: false }),
+      )
 
-      wrapper.should.not.have.className(className)
-      wrapper.should.not.have.className('true')
-      wrapper.should.not.have.className('false')
+      assertHasNoClassName(elementClassName, className)
+      assertHasNoClassName(elementClassName, 'true')
+      assertHasNoClassName(elementClassName, 'false')
 
       _.each(propValues, (propVal) => {
-        wrapper.should.not.have.className(propVal)
+        assertHasNoClassName(elementClassName, propVal)
       })
     })
   })
@@ -128,11 +135,10 @@ export const propKeyOrValueAndKeyToClassName = (Component, propKey, propValues, 
  * @param {Object} [options={}]
  * @param {Object} [options.className=propKey] The className to assert exists.
  * @param {boolean|string} [options.defaultValue] The default value for the shorthand prop.
- * @param {Number} [options.nestingLevel=0] The nesting level of the component.
  * @param {Object} [options.requiredProps={}] Props required to render the component.
  */
 export const propValueOnlyToClassName = (Component, propKey, propValues, options = {}) => {
-  const { nestingLevel = 0, requiredProps = {} } = options
+  const { requiredProps = {} } = options
   const { assertRequired } = helpers('propValueOnlyToClassName', Component)
 
   describe(`${propKey} (common)`, () => {
@@ -143,11 +149,14 @@ export const propValueOnlyToClassName = (Component, propKey, propValues, options
     noDefaultClassNameFromProp(Component, propKey, propValues, options)
 
     it('adds prop value to className', () => {
+      consoleUtil.disableOnce()
+
       propValues.forEach((propValue) => {
-        shallow(React.createElement(Component, { ...requiredProps, [propKey]: propValue }), {
-          autoNesting: true,
-          nestingLevel,
-        }).should.have.className(propValue)
+        const elementClassName = getClassName(
+          React.createElement(Component, { ...requiredProps, [propKey]: propValue }),
+        )
+
+        assertHasClassName(elementClassName, propValue)
       })
     })
 
@@ -155,10 +164,11 @@ export const propValueOnlyToClassName = (Component, propKey, propValues, options
       consoleUtil.disableOnce()
 
       propValues.forEach((propValue) => {
-        shallow(React.createElement(Component, { ...requiredProps, [propKey]: propValue }), {
-          autoNesting: true,
-          nestingLevel,
-        }).should.not.have.className(propKey)
+        const elementClassName = getClassName(
+          React.createElement(Component, { ...requiredProps, [propKey]: propValue }),
+        )
+
+        assertHasNoClassName(elementClassName, propKey)
       })
     })
   })

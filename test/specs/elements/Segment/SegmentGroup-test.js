@@ -1,4 +1,5 @@
 import _ from 'lodash'
+import { describe } from 'vitest'
 
 import SegmentGroup from 'src/elements/Segment/SegmentGroup'
 import { SUI } from 'src/lib'

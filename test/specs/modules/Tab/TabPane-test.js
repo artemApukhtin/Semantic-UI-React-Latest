@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import TabPane from 'src/modules/Tab/TabPane'
 import * as common from 'test/specs/commonTests'
@@ -13,6 +15,10 @@ describe('TabPane', () => {
   common.propKeyOnlyToClassName(TabPane, 'loading')
 
   it('renders a Segment by default', () => {
-    shallow(<TabPane />).should.match('Segment')
+    const { container } = render(<TabPane />)
+
+    // Segment renders "ui segment", TabPane defaults it to attached="bottom"
+    expect(container.firstElementChild.tagName).toBe('DIV')
+    expect(container.firstElementChild).toHaveClass('ui', 'bottom', 'attached', 'segment', 'tab')
   })
 })

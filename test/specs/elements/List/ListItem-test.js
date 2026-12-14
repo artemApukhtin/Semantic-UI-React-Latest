@@ -1,11 +1,12 @@
+import { fireEvent, render } from '@testing-library/react'
 import faker from 'faker'
 import _ from 'lodash'
 import React from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import ListItem from 'src/elements/List/ListItem'
 import ListContent from 'src/elements/List/ListContent'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
 
 describe('ListItem', () => {
   common.isConformant(ListItem)
@@ -19,26 +20,35 @@ describe('ListItem', () => {
 
   describe('as', () => {
     it('omits className `list` when rendered as `li`', () => {
-      shallow(<ListItem as='li' />).should.not.have.className('item')
+      const { container } = render(<ListItem as='li' />)
+
+      expect(container.firstElementChild).not.toHaveClass('item')
     })
   })
 
   describe('onClick', () => {
     it('is called with (e, data) when clicked', () => {
-      const onClick = sandbox.spy()
+      const onClick = vi.fn()
       const props = { onClick, 'data-foo': 'bar' }
 
-      mount(<ListItem {...props} />).simulate('click')
+      const { container } = render(<ListItem {...props} />)
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch({ type: 'click' }, props)
+      fireEvent.click(container.firstElementChild)
+
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining(props),
+      )
     })
 
     it('is not called when is disabled', () => {
-      const onClick = sandbox.spy()
+      const onClick = vi.fn()
 
-      mount(<ListItem disabled onClick={onClick} />).simulate('click')
-      onClick.should.have.callCount(0)
+      const { container } = render(<ListItem disabled onClick={onClick} />)
+
+      fireEvent.click(container.firstElementChild)
+      expect(onClick).toHaveBeenCalledTimes(0)
     })
   })
 
@@ -46,17 +56,25 @@ describe('ListItem', () => {
     it('adds data attribute by default', () => {
       const value = faker.hacker.phrase()
 
-      shallow(<ListItem value={value} />).should.have.data('value', value)
+      const { container } = render(<ListItem value={value} />)
+
+      expect(container.firstElementChild).toHaveAttribute('data-value', value)
     })
 
     it('adds attribute when rendered as `li`', () => {
       const value = faker.hacker.phrase()
 
-      shallow(<ListItem as='li' value={value} />).should.have.attr('value', value)
+      const { container } = render(<ListItem as='li' value={value} />)
+
+      expect(container.firstElementChild).toHaveAttribute('value', value)
     })
   })
 
   describe('shorthand', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
     const baseProps = {
       content: faker.hacker.phrase(),
       description: faker.hacker.phrase(),
@@ -64,82 +82,111 @@ describe('ListItem', () => {
     }
 
     it('renders without wrapping ListContent', () => {
-      const wrapper = shallow(<ListItem {...baseProps} />)
+      const { container } = render(<ListItem {...baseProps} />)
+      const root = container.firstElementChild
 
-      wrapper.find('ListContent').should.have.lengthOf(0)
+      expect(root.querySelectorAll('.content')).toHaveLength(0)
+      expect(root.querySelector(':scope > .header')).toHaveTextContent(baseProps.header)
+      expect(root.querySelector(':scope > .description')).toHaveTextContent(baseProps.description)
+      expect(root).toHaveTextContent(baseProps.content)
     })
 
     it('renders without wrapping ListContent when content passed as element', () => {
-      const spy = sandbox.spy(ListContent, 'create')
-      shallow(<ListItem {...baseProps} content={<div />} />)
+      const spy = vi.spyOn(ListContent, 'create')
+      const { container } = render(<ListItem {...baseProps} content={<div />} />)
 
-      spy.should.not.have.been.called()
+      expect(spy).not.toHaveBeenCalled()
+      expect(container.querySelectorAll('.content')).toHaveLength(0)
     })
 
     it('renders wrapping ListContent when content passed as props', () => {
-      const wrapper = shallow(<ListItem content={baseProps} />)
+      const { container } = render(<ListItem content={baseProps} />)
+      const contents = container.firstElementChild.querySelectorAll(':scope > .content')
 
-      wrapper.find('ListContent').should.have.lengthOf(1)
+      expect(contents).toHaveLength(1)
+      expect(contents[0]).toHaveTextContent(baseProps.content)
     })
 
     _.each(baseProps, (value, key) => {
       it(`renders wrapping ListContent when icon and ${key} present`, () => {
-        const wrapper = shallow(<ListItem {..._.pick(baseProps, key)} icon='user' />)
+        const { container } = render(<ListItem {..._.pick(baseProps, key)} icon='user' />)
+        const root = container.firstElementChild
+        const contents = root.querySelectorAll(':scope > .content')
 
-        wrapper.find('ListIcon').should.have.lengthOf(1)
-        wrapper.find('ListContent').should.have.lengthOf(1)
+        expect(root.querySelectorAll(':scope > i.user.icon')).toHaveLength(1)
+        expect(contents).toHaveLength(1)
+        expect(contents[0]).toHaveTextContent(value)
       })
 
       it(`renders wrapping ListContent when image and ${key} present`, () => {
-        const wrapper = shallow(
+        const { container } = render(
           <ListItem {..._.pick(baseProps, key)} image='/images/wireframe/image.png' />,
         )
+        const root = container.firstElementChild
+        const contents = root.querySelectorAll(':scope > .content')
 
-        wrapper.find('Image').should.have.lengthOf(1)
-        wrapper.find('ListContent').should.have.lengthOf(1)
+        expect(root.querySelectorAll(':scope > img.ui.image')).toHaveLength(1)
+        expect(contents).toHaveLength(1)
+        expect(contents[0]).toHaveTextContent(value)
       })
     })
   })
 
   describe('role', () => {
     it('adds role=listitem', () => {
-      shallow(<ListItem />).should.have.prop('role', 'listitem')
+      const { container } = render(<ListItem />)
+
+      expect(container.firstElementChild).toHaveAttribute('role', 'listitem')
     })
 
     it('adds role=listitem with children', () => {
-      shallow(
+      const { container } = render(
         <ListItem>
           <div>Test</div>
         </ListItem>,
-      ).should.have.prop('role', 'listitem')
+      )
+
+      expect(container.firstElementChild).toHaveAttribute('role', 'listitem')
     })
 
     it('adds role=listitem with content', () => {
-      shallow(<ListItem content={<div />} />).should.have.prop('role', 'listitem')
+      const { container } = render(<ListItem content={<div />} />)
+
+      expect(container.firstElementChild).toHaveAttribute('role', 'listitem')
     })
 
     it('adds role=listitem with icon', () => {
-      shallow(<ListItem icon='user' />).should.have.prop('role', 'listitem')
+      const { container } = render(<ListItem icon='user' />)
+
+      expect(container.firstElementChild).toHaveAttribute('role', 'listitem')
     })
 
     it('allows role override without children', () => {
-      shallow(<ListItem role='option' />).should.have.prop('role', 'option')
+      const { container } = render(<ListItem role='option' />)
+
+      expect(container.firstElementChild).toHaveAttribute('role', 'option')
     })
 
     it('allows role override with children', () => {
-      shallow(
+      const { container } = render(
         <ListItem role='option'>
           <div>Test</div>
         </ListItem>,
-      ).should.have.prop('role', 'option')
+      )
+
+      expect(container.firstElementChild).toHaveAttribute('role', 'option')
     })
 
     it('allows role override with content', () => {
-      shallow(<ListItem role='option' content={<div />} />).should.have.prop('role', 'option')
+      const { container } = render(<ListItem role='option' content={<div />} />)
+
+      expect(container.firstElementChild).toHaveAttribute('role', 'option')
     })
 
     it('allows role override with icon', () => {
-      shallow(<ListItem role='option' icon='user' />).should.have.prop('role', 'option')
+      const { container } = render(<ListItem role='option' icon='user' />)
+
+      expect(container.firstElementChild).toHaveAttribute('role', 'option')
     })
   })
 })

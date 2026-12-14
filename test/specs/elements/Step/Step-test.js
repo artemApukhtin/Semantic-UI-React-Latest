@@ -1,12 +1,13 @@
+import { fireEvent, render } from '@testing-library/react'
 import faker from 'faker'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import Step from 'src/elements/Step/Step'
 import StepContent from 'src/elements/Step/StepContent'
 import StepDescription from 'src/elements/Step/StepDescription'
 import StepTitle from 'src/elements/Step/StepTitle'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
 
 describe('Step', () => {
   common.isConformant(Step)
@@ -24,53 +25,69 @@ describe('Step', () => {
   common.propKeyOnlyToClassName(Step, 'link')
 
   it('renders as a div by default', () => {
-    shallow(<Step />).should.have.tagName('div')
+    const { container } = render(<Step />)
+
+    expect(container.firstElementChild.tagName).toBe('DIV')
   })
 
   describe('children', () => {
-    shallow(<Step>{faker.hacker.phrase()}</Step>).should.not.have.descendants('StepContent')
+    it('does not wrap children in StepContent', () => {
+      const text = faker.hacker.phrase()
+      const { container } = render(<Step>{text}</Step>)
+
+      expect(container.querySelector('.content')).toBeNull()
+      expect(container.firstElementChild.textContent).toBe(text)
+    })
   })
 
   describe('description', () => {
     it('passes prop to StepContent', () => {
       const description = faker.hacker.phrase()
 
-      shallow(<Step description={description} />)
-        .find('StepContent')
-        .should.have.prop('description', description)
+      const { container } = render(<Step description={description} />)
+
+      expect(container.querySelector('.content > .description').textContent).toBe(description)
     })
   })
 
   describe('href', () => {
     it('renders as `a` when defined', () => {
       const url = faker.internet.url()
-      const wrapper = shallow(<Step href={url} />)
+      const { container } = render(<Step href={url} />)
 
-      wrapper.should.have.tagName('a')
-      wrapper.should.have.attr('href', url)
+      expect(container.firstElementChild.tagName).toBe('A')
+      expect(container.firstElementChild).toHaveAttribute('href', url)
     })
   })
 
   describe('onClick', () => {
     it('is called with (e, data) when clicked', () => {
-      const event = { target: null }
-      const onClick = sandbox.spy()
+      const onClick = vi.fn()
 
-      mount(<Step onClick={onClick} />).simulate('click', event)
+      const { container } = render(<Step onClick={onClick} />)
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch(event, { onClick })
+      fireEvent.click(container.firstElementChild)
+
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining({ onClick }),
+      )
     })
 
     it('is not called when is disabled', () => {
-      const onClick = sandbox.spy()
+      const onClick = vi.fn()
 
-      mount(<Step disabled onClick={onClick} />).simulate('click')
-      onClick.should.have.not.been.called()
+      const { container } = render(<Step disabled onClick={onClick} />)
+
+      fireEvent.click(container.firstElementChild)
+      expect(onClick).not.toHaveBeenCalled()
     })
 
     it('renders as `a` when defined', () => {
-      shallow(<Step onClick={() => null} />).should.have.tagName('a')
+      const { container } = render(<Step onClick={() => null} />)
+
+      expect(container.firstElementChild.tagName).toBe('A')
     })
   })
 
@@ -78,9 +95,9 @@ describe('Step', () => {
     it('passes prop to StepContent', () => {
       const title = faker.hacker.phrase()
 
-      shallow(<Step title={title} />)
-        .find('StepContent')
-        .should.have.prop('title', title)
+      const { container } = render(<Step title={title} />)
+
+      expect(container.querySelector('.content > .title').textContent).toBe(title)
     })
   })
 })

@@ -2,43 +2,27 @@
  * Setup
  * This is the bootstrap code that is run before any tests, utils, mocks.
  */
-import Adapter from '@wojtekmaj/enzyme-adapter-react-17'
-import chai from 'chai'
-import chaiEnzyme from 'chai-enzyme'
-import enzyme from 'enzyme'
-import dirtyChai from 'dirty-chai'
-import sinonChai from 'sinon-chai'
+import '@testing-library/jest-dom/vitest'
+import { afterEach, beforeEach } from 'vitest'
 
-import nestedShallow from './utils/nestedShallow'
+// Load the library first (as the former bundle did), otherwise circular imports are resolved in
+// an order that leaves static subcomponents like `Button.Group` undefined.
+import 'src/index'
 
 // ----------------------------------------
-// Enzyme
+// jsdom
 // ----------------------------------------
-global.enzyme = enzyme
-global.shallow = nestedShallow
-global.render = enzyme.render
-global.mount = enzyme.mount
+// Vitest exposes jsdom's globals as accessors, they are turned into plain properties so specs can
+// replace them with `vi.spyOn()`.
+const writableGlobals = ['requestAnimationFrame', 'cancelAnimationFrame']
 
-enzyme.configure({
-  adapter: new Adapter(),
-  disableLifecycleMethods: true,
+writableGlobals.forEach((name) => {
+  Object.defineProperty(window, name, {
+    configurable: true,
+    value: window[name],
+    writable: true,
+  })
 })
-
-// ----------------------------------------
-// Mocha
-// ----------------------------------------
-mocha.setup({
-  ui: 'bdd',
-})
-
-// ----------------------------------------
-// Chai
-// ----------------------------------------
-global.expect = chai.expect
-chai.should()
-chai.use(chaiEnzyme())
-chai.use(dirtyChai)
-chai.use(sinonChai)
 
 // ----------------------------------------
 // Console

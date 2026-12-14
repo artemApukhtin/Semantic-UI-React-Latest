@@ -1,7 +1,12 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import * as common from 'test/specs/commonTests'
 import TableRow from 'src/collections/Table/TableRow'
+
+const renderInTbody = (element) =>
+  render(element, { container: document.body.appendChild(document.createElement('tbody')) })
 
 describe('TableRow', () => {
   common.isConformant(TableRow)
@@ -23,31 +28,37 @@ describe('TableRow', () => {
   common.propKeyOnlyToClassName(TableRow, 'warning')
 
   it('renders as a tr by default', () => {
-    shallow(<TableRow />).should.have.tagName('tr')
+    const { container } = renderInTbody(<TableRow />)
+
+    expect(container.firstElementChild.tagName).toBe('TR')
   })
 
   describe('shorthand', () => {
     const cells = ['Name', 'Status', 'Notes']
 
     it('renders empty tr with no shorthand', () => {
-      shallow(<TableRow />)
-        .find('td')
-        .should.have.lengthOf(0)
+      const { container } = renderInTbody(<TableRow />)
+
+      expect(container.querySelectorAll('td')).toHaveLength(0)
     })
 
     it('renders the cells', () => {
-      shallow(<TableRow cells={cells} />)
-        .find('TableCell')
-        .should.have.lengthOf(cells.length)
+      const { container } = renderInTbody(<TableRow cells={cells} />)
+      const tds = container.querySelectorAll('td')
+
+      expect(tds).toHaveLength(cells.length)
+      tds.forEach((td, index) => {
+        expect(td.textContent).toBe(cells[index])
+      })
     })
 
     it('renders the cells using cellAs', () => {
-      const cellWrappers = shallow(<TableRow cells={cells} cellAs='th' />).find('TableCell')
+      const { container } = renderInTbody(<TableRow cells={cells} cellAs='th' />)
+      const row = container.firstElementChild
 
-      cellWrappers.should.have.lengthOf(cells.length)
-
-      cellWrappers.forEach((wrapper) => {
-        wrapper.shallow().should.have.tagName('th')
+      expect(row.children).toHaveLength(cells.length)
+      Array.from(row.children).forEach((cell) => {
+        expect(cell.tagName).toBe('TH')
       })
     })
   })

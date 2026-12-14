@@ -1,11 +1,18 @@
+import { fireEvent, render } from '@testing-library/react'
 import React from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import Tab from 'src/modules/Tab/Tab'
 import TabPane from 'src/modules/Tab/TabPane'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
+
+const getMenuItems = (container) => container.querySelectorAll('.ui.menu .item')
 
 describe('Tab', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   common.isConformant(Tab)
   common.forwardsRef(Tab)
   common.forwardsRef(Tab, { requiredProps: { menu: { vertical: true } } })
@@ -19,190 +26,205 @@ describe('Tab', () => {
 
   describe('menu', () => {
     it('passes the props to the Menu', () => {
-      shallow(<Tab menu={{ 'data-foo': 'bar' }} />)
-        .find('Menu')
-        .should.have.props({ 'data-foo': 'bar' })
+      const { container } = render(<Tab menu={{ 'data-foo': 'bar' }} />)
+
+      expect(container.querySelector('.ui.menu')).toHaveAttribute('data-foo', 'bar')
     })
 
     it('has an item for every menuItem in panes', () => {
-      const items = shallow(<Tab panes={panes} />)
-        .find('Menu')
-        .shallow()
-        .find('MenuItem')
+      const { container } = render(<Tab panes={panes} />)
+      const items = getMenuItems(container)
 
-      items.should.have.lengthOf(3)
-      items.at(0).shallow().should.contain.text('Tab 1')
-      items.at(1).shallow().should.contain.text('Tab 2')
-      items.at(2).shallow().should.contain.text('Tab 3')
+      expect(items).toHaveLength(3)
+      expect(items[0]).toHaveTextContent('Tab 1')
+      expect(items[1]).toHaveTextContent('Tab 2')
+      expect(items[2]).toHaveTextContent('Tab 3')
     })
 
     it('renders above the pane by default', () => {
-      const wrapper = shallow(<Tab panes={panes} />)
+      const { container } = render(<Tab panes={panes} />)
+      const root = container.firstElementChild
 
-      wrapper.childAt(0).should.match('Menu')
-      wrapper.childAt(1).shallow().should.match('Segment')
+      expect(root.children[0]).toHaveClass('ui', 'menu')
+      expect(root.children[1]).toHaveClass('ui', 'segment', 'tab')
     })
 
     it("renders below the pane when attached='bottom'", () => {
-      const wrapper = shallow(<Tab menu={{ attached: 'bottom' }} panes={panes} />)
+      const { container } = render(<Tab menu={{ attached: 'bottom' }} panes={panes} />)
+      const root = container.firstElementChild
 
-      wrapper.childAt(0).shallow().should.match('Segment')
-      wrapper.childAt(1).should.match('Menu')
+      expect(root.children[0]).toHaveClass('ui', 'segment', 'tab')
+      expect(root.children[1]).toHaveClass('ui', 'menu')
     })
 
     it("infers tabular's value from tab's menuPosition if tabular is set to true", () => {
       const menu = { fluid: true, vertical: true, tabular: true }
-      const wrapper = shallow(<Tab menu={menu} menuPosition='right' panes={panes} />)
+      const { container } = render(<Tab menu={menu} menuPosition='right' panes={panes} />)
+      const grid = container.firstElementChild.children[0]
 
-      wrapper.childAt(0).should.match('Grid')
-      wrapper.childAt(0).shallow().childAt(1).should.match('GridColumn')
-      wrapper.childAt(0).shallow().childAt(1).shallow().childAt(0).should.match('Menu')
-      wrapper.find('Menu').should.have.prop('tabular', 'right')
+      expect(grid).toHaveClass('ui', 'grid')
+      expect(grid.children[1]).toHaveClass('column')
+      expect(grid.children[1].children[0]).toHaveClass('ui', 'menu')
+      expect(container.querySelector('.ui.menu')).toHaveClass('right', 'tabular')
     })
 
     it("does not infer tabular's value from tab's menuPosition if tabular is explicitly set", () => {
       const menu = { fluid: true, vertical: true, tabular: 'right' }
-      const wrapper = shallow(<Tab menu={menu} menuPosition='left' panes={panes} />)
+      const { container } = render(<Tab menu={menu} menuPosition='left' panes={panes} />)
+      const grid = container.firstElementChild.children[0]
 
-      wrapper.childAt(0).should.match('Grid')
-      wrapper.childAt(0).shallow().childAt(0).should.match('GridColumn')
-      wrapper.childAt(0).shallow().childAt(0).shallow().childAt(0).should.match('Menu')
-      wrapper.find('Menu').should.have.prop('tabular', 'right')
+      expect(grid).toHaveClass('ui', 'grid')
+      expect(grid.children[0]).toHaveClass('column')
+      expect(grid.children[0].children[0]).toHaveClass('ui', 'menu')
+      expect(container.querySelector('.ui.menu')).toHaveClass('right', 'tabular')
     })
 
     it('renders right when tabular is set to right', () => {
       const menu = { fluid: true, vertical: true, tabular: 'right' }
-      const wrapper = shallow(<Tab menu={menu} panes={panes} />)
+      const { container } = render(<Tab menu={menu} panes={panes} />)
+      const grid = container.firstElementChild.children[0]
 
-      wrapper.childAt(0).should.match('Grid')
-      wrapper.childAt(0).shallow().childAt(0).should.match('GridColumn')
-      wrapper.childAt(0).shallow().childAt(0).shallow().childAt(0).shallow().should.match('Segment')
-      wrapper.childAt(0).shallow().childAt(1).should.match('GridColumn')
-      wrapper.childAt(0).shallow().childAt(1).shallow().childAt(0).should.match('Menu')
+      expect(grid).toHaveClass('ui', 'grid')
+      expect(grid.children[0]).toHaveClass('column')
+      expect(grid.children[0].children[0]).toHaveClass('ui', 'segment', 'tab')
+      expect(grid.children[1]).toHaveClass('column')
+      expect(grid.children[1].children[0]).toHaveClass('ui', 'menu')
     })
   })
 
   describe('menuPosition', () => {
     it('renders left of the pane when set left', () => {
       const menu = { fluid: true, vertical: true }
-      const wrapper = shallow(<Tab menu={menu} menuPosition='left' panes={panes} />)
+      const { container } = render(<Tab menu={menu} menuPosition='left' panes={panes} />)
+      const grid = container.firstElementChild.children[0]
 
-      wrapper.childAt(0).should.match('Grid')
-      wrapper.childAt(0).shallow().childAt(0).should.match('GridColumn')
-      wrapper.childAt(0).shallow().childAt(0).shallow().childAt(0).should.match('Menu')
-      wrapper.childAt(0).shallow().childAt(1).should.match('GridColumn')
-      wrapper.childAt(0).shallow().childAt(1).shallow().childAt(0).shallow().should.match('Segment')
+      expect(grid).toHaveClass('ui', 'grid')
+      expect(grid.children[0]).toHaveClass('column')
+      expect(grid.children[0].children[0]).toHaveClass('ui', 'menu')
+      expect(grid.children[1]).toHaveClass('column')
+      expect(grid.children[1].children[0]).toHaveClass('ui', 'segment', 'tab')
     })
 
     it("renders left of the pane when set 'left', even if tabular is right", () => {
       const menu = { fluid: true, vertical: true, tabular: 'right' }
-      const wrapper = shallow(<Tab menu={menu} menuPosition='left' panes={panes} />)
+      const { container } = render(<Tab menu={menu} menuPosition='left' panes={panes} />)
+      const grid = container.firstElementChild.children[0]
 
-      wrapper.childAt(0).should.match('Grid')
-      wrapper.childAt(0).shallow().childAt(0).should.match('GridColumn')
-      wrapper.childAt(0).shallow().childAt(0).shallow().childAt(0).should.match('Menu')
-      wrapper.childAt(0).shallow().childAt(1).should.match('GridColumn')
-      wrapper.childAt(0).shallow().childAt(1).shallow().childAt(0).shallow().should.match('Segment')
+      expect(grid).toHaveClass('ui', 'grid')
+      expect(grid.children[0]).toHaveClass('column')
+      expect(grid.children[0].children[0]).toHaveClass('ui', 'menu')
+      expect(grid.children[1]).toHaveClass('column')
+      expect(grid.children[1].children[0]).toHaveClass('ui', 'segment', 'tab')
     })
 
     it("renders right of the pane when set 'right'", () => {
       const menu = { fluid: true, vertical: true }
-      const wrapper = shallow(<Tab menu={menu} menuPosition='right' panes={panes} />)
+      const { container } = render(<Tab menu={menu} menuPosition='right' panes={panes} />)
+      const grid = container.firstElementChild.children[0]
 
-      wrapper.childAt(0).should.match('Grid')
-      wrapper.childAt(0).shallow().childAt(0).should.match('GridColumn')
-      wrapper.childAt(0).shallow().childAt(0).shallow().childAt(0).shallow().should.match('Segment')
-      wrapper.childAt(0).shallow().childAt(1).should.match('GridColumn')
-      wrapper.childAt(0).shallow().childAt(1).shallow().childAt(0).should.match('Menu')
+      expect(grid).toHaveClass('ui', 'grid')
+      expect(grid.children[0]).toHaveClass('column')
+      expect(grid.children[0].children[0]).toHaveClass('ui', 'segment', 'tab')
+      expect(grid.children[1]).toHaveClass('column')
+      expect(grid.children[1].children[0]).toHaveClass('ui', 'menu')
     })
   })
 
   describe('activeIndex', () => {
     it('is passed to the Menu', () => {
-      const wrapper = mount(<Tab panes={panes} activeIndex={123} />)
+      const { container } = render(<Tab panes={panes} activeIndex={123} />)
 
-      wrapper.find('Menu').should.have.prop('activeIndex', 123)
+      // there is no item with index 123, so no item is active
+      expect(getMenuItems(container)).toHaveLength(3)
+      expect(container.querySelector('.ui.menu .item.active')).not.toBeInTheDocument()
+
+      const { container: secondContainer } = render(<Tab panes={panes} activeIndex={1} />)
+      const items = getMenuItems(secondContainer)
+
+      expect(items[0]).not.toHaveClass('active')
+      expect(items[1]).toHaveClass('active')
+      expect(items[2]).not.toHaveClass('active')
     })
 
     it('is set when clicking an item', () => {
-      const wrapper = mount(<Tab panes={panes} />)
+      const { container } = render(<Tab panes={panes} />)
 
-      wrapper.find('TabPane').should.contain.text('Tab 1')
+      expect(container.querySelector('.tab')).toHaveTextContent('Tab 1')
 
-      wrapper.find('MenuItem').at(1).simulate('click')
-      wrapper.find('TabPane').should.contain.text('Tab 2 Content')
+      fireEvent.click(getMenuItems(container)[1])
+      expect(container.querySelector('.tab')).toHaveTextContent('Tab 2 Content')
     })
 
     it('can be set via props', () => {
-      const wrapper = mount(<Tab panes={panes} activeIndex={1} />)
+      const { container, rerender } = render(<Tab panes={panes} activeIndex={1} />)
 
-      wrapper.find('TabPane').should.contain.text('Tab 2 Content')
+      expect(container.querySelector('.tab')).toHaveTextContent('Tab 2 Content')
 
-      wrapper.setProps({ activeIndex: 2 }).find('TabPane').should.contain.text('Tab 3 Content')
+      rerender(<Tab panes={panes} activeIndex={2} />)
+      expect(container.querySelector('.tab')).toHaveTextContent('Tab 3 Content')
     })
 
     it('determines which pane render method is called', () => {
       const activeIndex = 1
       const props = { activeIndex, panes }
-      sandbox.spy(panes[activeIndex], 'render')
+      const renderSpy = vi.spyOn(panes[activeIndex], 'render')
 
-      shallow(<Tab {...props} />)
+      render(<Tab {...props} />)
 
-      panes[activeIndex].render.should.have.been.calledOnce()
-      panes[activeIndex].render.should.have.been.calledWithMatch(props)
+      expect(renderSpy).toHaveBeenCalledTimes(1)
+      expect(renderSpy).toHaveBeenCalledWith(expect.objectContaining(props))
     })
   })
 
   describe('onTabChange', () => {
     it('is called with (e, { ...props, activeIndex }) a menu item is clicked', () => {
       const activeIndex = 1
-      const spy = sandbox.spy()
-      const event = { fake: 'event' }
+      const spy = vi.fn()
       const props = { onTabChange: spy, panes }
 
-      mount(<Tab {...props} />)
-        .find('MenuItem')
-        .at(activeIndex)
-        .simulate('click', event)
+      const { container } = render(<Tab {...props} />)
+      fireEvent.click(getMenuItems(container)[activeIndex])
 
       // Since React will have generated a key the returned tab won't match
       // exactly so match on the props instead.
-      spy.should.have.been.calledOnce()
-      spy.firstCall.args[0].should.have.property('fake', 'event')
-      spy.firstCall.args[1].should.have.property('activeIndex', 1)
-      spy.firstCall.args[1].should.have.property('onTabChange', spy)
-      spy.firstCall.args[1].should.have.property('panes', panes)
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy.mock.calls[0][0]).toHaveProperty('type', 'click')
+      expect(spy.mock.calls[0][1]).toHaveProperty('activeIndex', 1)
+      expect(spy.mock.calls[0][1]).toHaveProperty('onTabChange', spy)
+      expect(spy.mock.calls[0][1]).toHaveProperty('panes', panes)
     })
     it('is called with the new proposed activeIndex, not the current', () => {
-      const spy = sandbox.spy()
+      const spy = vi.fn()
 
-      const items = mount(<Tab activeIndex={-1} onTabChange={spy} panes={panes} />).find('MenuItem')
+      const { container } = render(<Tab activeIndex={-1} onTabChange={spy} panes={panes} />)
+      const items = getMenuItems(container)
 
-      spy.should.have.callCount(0)
+      expect(spy).toHaveBeenCalledTimes(0)
 
-      items.at(0).simulate('click')
-      spy.should.have.callCount(1)
-      spy.lastCall.args[1].should.have.property('activeIndex', 0)
+      fireEvent.click(items[0])
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy.mock.lastCall[1]).toHaveProperty('activeIndex', 0)
 
-      items.at(1).simulate('click')
-      spy.should.have.callCount(2)
-      spy.lastCall.args[1].should.have.property('activeIndex', 1)
+      fireEvent.click(items[1])
+      expect(spy).toHaveBeenCalledTimes(2)
+      expect(spy.mock.lastCall[1]).toHaveProperty('activeIndex', 1)
 
-      items.at(2).simulate('click')
-      spy.should.have.callCount(3)
-      spy.lastCall.args[1].should.have.property('activeIndex', 2)
+      fireEvent.click(items[2])
+      expect(spy).toHaveBeenCalledTimes(3)
+      expect(spy.mock.lastCall[1]).toHaveProperty('activeIndex', 2)
     })
   })
 
   describe('renderActiveOnly', () => {
     it('renders all tabs when false', () => {
       const textPanes = [{ pane: 'Tab 1' }, { pane: 'Tab 2' }, { pane: 'Tab 3' }]
-      const items = mount(<Tab panes={textPanes} renderActiveOnly={false} />).find('TabPane')
+      const { container } = render(<Tab panes={textPanes} renderActiveOnly={false} />)
+      const items = container.querySelectorAll('.tab')
 
-      items.should.have.lengthOf(3)
-      items.at(0).should.contain.text('Tab 1')
-      items.at(1).should.contain.text('Tab 2')
-      items.at(2).should.contain.text('Tab 3')
+      expect(items).toHaveLength(3)
+      expect(items[0]).toHaveTextContent('Tab 1')
+      expect(items[1]).toHaveTextContent('Tab 2')
+      expect(items[2]).toHaveTextContent('Tab 3')
     })
   })
 })

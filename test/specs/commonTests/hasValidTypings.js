@@ -1,4 +1,5 @@
 import _ from 'lodash'
+import { describe, expect, it } from 'vitest'
 
 import { customPropTypes } from 'src/lib'
 import { componentInfo, getComponentName, getComponentProps } from 'test/utils'
@@ -44,7 +45,7 @@ export default function hasValidTypings(Component, options = {}) {
   describe('typings', () => {
     describe('structure', () => {
       it(`${tsFile} exists`, () => {
-        tsContent.should.to.not.equal(false)
+        expect(tsContent).not.toBe(false)
       })
     })
 
@@ -59,35 +60,35 @@ export default function hasValidTypings(Component, options = {}) {
 
     describe(`component ${displayName}`, () => {
       it('has component type', () => {
-        componentType.should.to.be.an('object')
+        expect(_.isObject(componentType)).toBe(true)
       })
 
       if (forwardsRef) {
         it('is ForwardRefComponent', () => {
-          isForwardRefComponent(componentType).should.to.equal(true)
+          expect(isForwardRefComponent(componentType)).toBe(true)
         })
       }
     })
 
     describe(`interface ${propsInterfaceName}`, () => {
       it('has interface', () => {
-        propsInterfaceObject.should.to.be.an('object')
+        expect(_.isObject(propsInterfaceObject)).toBe(true)
       })
 
       it('is exported', () => {
         const { exported } = propsInterfaceObject
-        exported.should.to.equal(true)
+        expect(exported).toBe(true)
       })
     })
 
     describe(`interface ${strictInterfaceName}`, () => {
       it('has interface', () => {
-        strictInterfaceObject.should.to.be.an('object')
+        expect(_.isObject(strictInterfaceObject)).toBe(true)
       })
 
       it('is exported', () => {
         const { exported } = strictInterfaceObject
-        exported.should.to.equal(true)
+        expect(exported).toBe(true)
       })
     })
 
@@ -95,7 +96,7 @@ export default function hasValidTypings(Component, options = {}) {
       const { props } = strictInterfaceObject
 
       it('has any signature', () => {
-        hasAnySignature(tsNodes).should.to.equal(true)
+        expect(hasAnySignature(tsNodes)).toBe(true)
       })
 
       it('match the typings interface', () => {
@@ -104,21 +105,21 @@ export default function hasValidTypings(Component, options = {}) {
         const interfaceProps = _.without(_.map(props, 'name'), ...ignoredTypingsProps)
 
         componentProps.forEach((propName, index) => {
-          interfaceProps.should.include(
-            propName,
+          expect(
+            interfaceProps,
             `propTypes define "${propName}" but it is missing in typings`,
-          )
-          interfaceProps[index].should.equal(
-            propName,
+          ).toContain(propName)
+          expect(
+            interfaceProps[index],
             `propTypes define "${propName}" but its order doesn't match typings`,
-          )
+          ).toBe(propName)
         })
 
         interfaceProps.forEach((propName) => {
-          componentProps.should.include(
-            propName,
+          expect(
+            componentProps,
             `Typings define prop "${propName}" but it is missing in propTypes`,
-          )
+          ).toContain(propName)
         })
       })
 
@@ -127,17 +128,17 @@ export default function hasValidTypings(Component, options = {}) {
         const interfaceRequired = _.map(_.filter(props, ['required', true]), 'name')
 
         componentRequired.forEach((propName) => {
-          interfaceRequired.should.include(
-            propName,
+          expect(
+            interfaceRequired,
             `Tests require prop "${propName}" but it is optional in typings`,
-          )
+          ).toContain(propName)
         })
 
         interfaceRequired.forEach((propName) => {
-          componentRequired.should.include(
-            propName,
+          expect(
+            componentRequired,
             `Typings require "${propName}" but it is optional in tests`,
-          )
+          ).toContain(propName)
         })
       })
     })
@@ -151,7 +152,7 @@ export default function hasValidTypings(Component, options = {}) {
         it(`"${propName}" should have the correct shorthand type `, () => {
           const { type } = _.find(shorthands, ['name', propName])
 
-          shorthandMap[type].should.to.equal(propType)
+          expect(shorthandMap[type]).toBe(propType)
         })
       })
     })

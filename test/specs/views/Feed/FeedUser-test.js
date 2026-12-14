@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import FeedUser from 'src/views/Feed/FeedUser'
 import * as common from 'test/specs/commonTests'
 

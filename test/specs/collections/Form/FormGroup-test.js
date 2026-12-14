@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import FormGroup from 'src/collections/Form/FormGroup'
 import { SUI } from 'src/lib'
 import * as common from 'test/specs/commonTests'

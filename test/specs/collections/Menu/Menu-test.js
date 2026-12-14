@@ -1,5 +1,7 @@
+import { fireEvent, render } from '@testing-library/react'
 import _ from 'lodash'
 import React from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import Menu from 'src/collections/Menu/Menu'
 import MenuItem from 'src/collections/Menu/MenuItem'
@@ -7,7 +9,6 @@ import MenuHeader from 'src/collections/Menu/MenuHeader'
 import MenuMenu from 'src/collections/Menu/MenuMenu'
 import { SUI } from 'src/lib'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
 
 describe('Menu', () => {
   common.isConformant(Menu)
@@ -44,7 +45,9 @@ describe('Menu', () => {
   common.propValueOnlyToClassName(Menu, 'size', _.without(SUI.SIZES, 'medium', 'big'))
 
   it('renders a `div` by default', () => {
-    shallow(<Menu />).should.have.tagName('div')
+    const { container } = render(<Menu />)
+
+    expect(container.firstElementChild.tagName).toBe('DIV')
   })
 
   describe('activeIndex', () => {
@@ -54,63 +57,74 @@ describe('Menu', () => {
     ]
 
     it('is null by default', () => {
-      shallow(<Menu items={items} />).should.not.have.descendants('.active')
+      const { container } = render(<Menu items={items} />)
+
+      expect(container.querySelector('.active')).toBeNull()
     })
 
     it('is set when clicking an item', () => {
-      const wrapper = mount(<Menu items={items} />)
+      const { container } = render(<Menu items={items} />)
 
-      wrapper.find('MenuItem').at(1).simulate('click')
+      fireEvent.click(container.querySelectorAll('.item')[1])
 
-      // must re-query for the menu items or we get a cached copy
-      wrapper.find('MenuItem').at(1).should.have.prop('active', true)
+      expect(container.querySelectorAll('.item')[1]).toHaveClass('active')
+      expect(container.querySelectorAll('.item')[0]).not.toHaveClass('active')
     })
 
     it('works as a string', () => {
-      mount(<Menu items={items} activeIndex={1} />)
-        .find('MenuItem')
-        .at(1)
-        .should.have.prop('active', true)
+      const { container } = render(<Menu items={items} activeIndex={1} />)
+
+      expect(container.querySelectorAll('.item')[1]).toHaveClass('active')
     })
   })
 
   describe('items', () => {
-    const spy = sandbox.spy()
-    const items = [
-      { key: 'home', name: 'home', onClick: spy, 'data-foo': 'something' },
-      { key: 'users', name: 'users', active: true, 'data-foo': 'something' },
-    ]
-    const children = mount(<Menu items={items} />).find('MenuItem')
+    let spy
+    let children
+
+    beforeEach(() => {
+      spy = vi.fn()
+      const items = [
+        { key: 'home', name: 'home', onClick: spy, 'data-foo': 'something' },
+        { key: 'users', name: 'users', active: true, 'data-foo': 'something' },
+      ]
+      const { container } = render(<Menu items={items} />)
+
+      children = container.querySelectorAll('.item')
+    })
 
     it('renders children', () => {
-      children.first().should.have.prop('name', 'home')
-      children.last().should.have.prop('name', 'users')
+      expect(children).toHaveLength(2)
+      expect(children[0].textContent).toBe('Home')
+      expect(children[1].textContent).toBe('Users')
     })
 
     it('onClick can omitted', () => {
-      const click = () => children.last().simulate('click')
-      expect(click).to.not.throw()
+      const click = () => fireEvent.click(children[children.length - 1])
+      expect(click).not.toThrow()
     })
 
     it('passes onClick handler', () => {
-      const event = { target: null }
       const props = { name: 'home', index: 0 }
 
-      children.first().simulate('click', event)
+      fireEvent.click(children[0])
 
-      spy.should.have.been.calledOnce()
-      spy.should.have.been.calledWithMatch(event, props)
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining(props),
+      )
     })
 
     it('passes arbitrary props', () => {
-      children.everyWhere((item) => item.should.have.prop('data-foo', 'something'))
+      children.forEach((item) => expect(item).toHaveAttribute('data-foo', 'something'))
     })
   })
 
   describe('onItemClick', () => {
     it('is called with (e, { name, index }) when clicked', () => {
-      const onClick = sandbox.spy()
-      const onItemClick = sandbox.spy()
+      const onClick = vi.fn()
+      const onItemClick = vi.fn()
 
       const items = [
         { key: 'home', name: 'home' },
@@ -118,14 +132,20 @@ describe('Menu', () => {
       ]
       const matchProps = { index: 1, name: 'users' }
 
-      const wrapper = mount(<Menu items={items} onItemClick={onItemClick} />)
+      const { container } = render(<Menu items={items} onItemClick={onItemClick} />)
 
-      wrapper.find('MenuItem').last().simulate('click')
+      fireEvent.click(container.querySelectorAll('.item')[1])
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch({ type: 'click' }, matchProps)
-      onItemClick.should.have.been.calledOnce()
-      onItemClick.should.have.been.calledWithMatch({ type: 'click' }, matchProps)
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining(matchProps),
+      )
+      expect(onItemClick).toHaveBeenCalledTimes(1)
+      expect(onItemClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining(matchProps),
+      )
     })
   })
 })

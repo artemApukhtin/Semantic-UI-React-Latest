@@ -1,8 +1,7 @@
 const { NODE_ENV } = process.env
 
 const isESBuild = NODE_ENV === 'build-es'
-const isUMDBuild = NODE_ENV === 'build-umd'
-const isLibBuild = NODE_ENV === 'build' || isESBuild || isUMDBuild
+const isLibBuild = NODE_ENV === 'build' || isESBuild
 
 const browsers = [
   'last 8 versions',
@@ -40,7 +39,7 @@ const plugins = [
   ],
   // CJS modules are not tree-shakable in any bundler by default
   // https://github.com/formium/tsdx#using-lodash
-  (isESBuild || isUMDBuild) && [
+  isESBuild && [
     'babel-plugin-transform-rename-import',
     {
       replacements: [{ original: 'lodash', replacement: 'lodash-es' }],
@@ -51,8 +50,7 @@ const plugins = [
   [
     'transform-react-remove-prop-types',
     {
-      mode: isUMDBuild ? 'remove' : 'wrap',
-      removeImport: isUMDBuild,
+      mode: 'wrap',
     },
   ],
   // A plugin for removal of debug in production builds
@@ -73,7 +71,7 @@ module.exports = () => ({
     [
       '@babel/env',
       {
-        modules: isESBuild || isUMDBuild ? false : 'commonjs',
+        modules: isESBuild ? false : 'commonjs',
         loose: true,
         targets: { browsers },
       },
@@ -81,9 +79,4 @@ module.exports = () => ({
     '@babel/react',
   ],
   plugins,
-  env: {
-    test: {
-      plugins: [['istanbul', { include: ['src'] }]],
-    },
-  },
 })

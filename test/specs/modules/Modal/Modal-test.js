@@ -1,5 +1,7 @@
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import React from 'react'
 import ReactDOMServer from 'react-dom/server'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import Modal from 'src/modules/Modal/Modal'
 import ModalHeader from 'src/modules/Modal/ModalHeader'
@@ -7,45 +9,15 @@ import ModalContent from 'src/modules/Modal/ModalContent'
 import ModalActions from 'src/modules/Modal/ModalActions'
 import ModalDescription from 'src/modules/Modal/ModalDescription'
 import ModalDimmer from 'src/modules/Modal/ModalDimmer'
-import Portal from 'src/addons/Portal/Portal'
 
-import {
-  assertNodeContains,
-  assertBodyContains,
-  assertWithTimeout,
-  domEvent,
-  sandbox,
-} from 'test/utils'
+import { assertNodeContains, assertBodyContains, domEvent } from 'test/utils'
 import * as common from 'test/specs/commonTests'
 import isBrowser from 'src/lib/isBrowser'
 
-// ----------------------------------------
-// Wrapper
-// ----------------------------------------
-let wrapper
-
-// we need to unmount the modal after every test to remove it from the document
-// wrap the render methods to update a global wrapper that is unmounted after each test
-const wrapperMount = (...args) => (wrapper = mount(...args))
-const wrapperShallow = (...args) => (wrapper = shallow(...args))
+const getModal = () => document.querySelector('.ui.modal')
+const getDimmer = () => document.querySelector('.ui.dimmer')
 
 describe('Modal', () => {
-  beforeEach(() => {
-    if (wrapper && wrapper.unmount) {
-      try {
-        wrapper.unmount()
-        // eslint-disable-next-line no-empty
-      } catch (e) {}
-    }
-    wrapper = undefined
-
-    const dimmer = document.querySelector('.ui.dimmer')
-    const modal = document.querySelector('.ui.modal')
-
-    if (dimmer) dimmer.parentNode.removeChild(dimmer)
-    if (modal) modal.parentNode.removeChild(modal)
-  })
-
   common.isConformant(Modal, { rendersPortal: true })
   common.hasSubcomponents(Modal, [
     ModalHeader,
@@ -80,45 +52,48 @@ describe('Modal', () => {
   // The Modal is wrapped in a Portal, so we manually test a few things here.
 
   it('renders a Portal', () => {
-    wrapperShallow(<Modal open />)
-      .type()
-      .should.equal(Portal)
+    const { container } = render(<Modal open />)
+
+    // Heads up! Portal renders its content outside of the container, directly to the body
+    expect(container).toBeEmptyDOMElement()
+    expect(getModal()).toBeInTheDocument()
+    expect(container).not.toContainElement(getModal())
   })
 
   it('renders to the document body', () => {
-    wrapperMount(<Modal open />)
+    render(<Modal open />)
     assertBodyContains('.ui.modal')
   })
 
   it('renders child text', () => {
-    wrapperMount(<Modal open>child text</Modal>)
+    render(<Modal open>child text</Modal>)
 
-    document.querySelector('.ui.modal').innerText.should.equal('child text')
+    expect(getModal().textContent).toBe('child text')
   })
 
   it('renders child components', () => {
     const child = <div data-child />
-    wrapperMount(<Modal open>{child}</Modal>)
+    render(<Modal open>{child}</Modal>)
 
-    document
-      .querySelector('.ui.modal')
-      .querySelector('[data-child]')
-      .should.not.equal(null, 'Modal did not render the child component.')
+    expect(
+      getModal().querySelector('[data-child]'),
+      'Modal did not render the child component.',
+    ).not.toBe(null)
   })
 
   it("spreads the user's style prop on the Modal", () => {
     const style = { marginTop: '1em', top: 0 }
 
-    wrapperMount(<Modal open style={style} />)
-    const element = document.querySelector('.ui.modal')
+    render(<Modal open style={style} />)
+    const element = getModal()
 
-    element.style.should.have.property('marginTop', '1em')
-    element.style.should.have.property('top', '0px')
+    expect(element.style).toHaveProperty('marginTop', '1em')
+    expect(element.style).toHaveProperty('top', '0px')
   })
 
   describe('actions', () => {
     it('closes the modal on action click', () => {
-      wrapperMount(<Modal actions={['OK']} defaultOpen />)
+      render(<Modal actions={['OK']} defaultOpen />)
 
       assertBodyContains('.ui.modal')
       domEvent.click('.ui.modal .actions .button')
@@ -126,94 +101,91 @@ describe('Modal', () => {
     })
 
     it('calls shorthand onActionClick callback', () => {
-      const onActionClick = sandbox.spy()
+      const onActionClick = vi.fn()
       const modalActions = { onActionClick, actions: [{ key: 'ok', content: 'OK' }] }
-      wrapperMount(<Modal actions={modalActions} defaultOpen />)
+      render(<Modal actions={modalActions} defaultOpen />)
 
-      onActionClick.should.not.have.been.called()
+      expect(onActionClick).not.toHaveBeenCalled()
       domEvent.click('.ui.modal .actions .button')
-      onActionClick.should.have.been.calledOnce()
+      expect(onActionClick).toHaveBeenCalledTimes(1)
     })
   })
 
   describe('onActionClick', () => {
     it('is called when an action is clicked', () => {
-      const onActionClick = sandbox.spy()
+      const onActionClick = vi.fn()
       const props = { actions: ['OK'], defaultOpen: true, onActionClick }
 
-      wrapperMount(<Modal {...props} />)
+      render(<Modal {...props} />)
       domEvent.click('.ui.modal .actions .button')
 
-      onActionClick.should.have.been.calledOnce()
-      onActionClick.should.have.been.calledWithMatch({}, props)
+      expect(onActionClick).toHaveBeenCalledTimes(1)
+      expect(onActionClick).toHaveBeenCalledWith(expect.anything(), expect.objectContaining(props))
     })
   })
 
   describe('open', () => {
     it('is not open by default', () => {
-      wrapperMount(<Modal />)
+      render(<Modal />)
       assertBodyContains('.ui.modal.open', false)
     })
 
     it('is passed to Portal open', () => {
-      shallow(<Modal open />)
-        .find('Portal')
-        .should.have.prop('open', true)
+      const { rerender } = render(<Modal open />)
+      assertBodyContains('.ui.modal')
 
-      shallow(<Modal open={false} />)
-        .find('Portal')
-        .should.have.prop('open', false)
+      rerender(<Modal open={false} />)
+      assertBodyContains('.ui.modal', false)
     })
 
     it('is not passed to Modal', () => {
-      shallow(<Modal open />)
-        .find('Portal')
-        .children()
-        .should.not.have.prop('open')
+      const { rerender } = render(<Modal open />)
 
-      shallow(<Modal open={false} />)
-        .find('Portal')
-        .children()
-        .should.not.have.prop('open')
+      expect(getDimmer()).toBeInTheDocument()
+      expect(getDimmer()).not.toHaveAttribute('open')
+      expect(getModal()).not.toHaveAttribute('open')
+
+      rerender(<Modal open={false} />)
+      assertBodyContains('[open]', false)
     })
 
     it('does not show the modal when false', () => {
-      wrapperMount(<Modal open={false} />)
+      render(<Modal open={false} />)
       assertBodyContains('.ui.modal', false)
     })
 
     it('does not show the dimmer when false', () => {
-      wrapperMount(<Modal open={false} />)
+      render(<Modal open={false} />)
       assertBodyContains('.ui.dimmer', false)
     })
 
     it('shows the dimmer when true', () => {
-      wrapperMount(<Modal open dimmer />)
+      render(<Modal open dimmer />)
       assertBodyContains('.ui.dimmer')
     })
 
     it('shows the modal when true', () => {
-      wrapperMount(<Modal open />)
+      render(<Modal open />)
       assertBodyContains('.ui.modal')
     })
 
     it('shows the modal and dimmer on changing from false to true', () => {
-      wrapperMount(<Modal open={false} />)
+      const { rerender } = render(<Modal open={false} />)
       assertBodyContains('.ui.modal', false)
       assertBodyContains('.ui.dimmer', false)
 
-      wrapper.setProps({ open: true })
+      rerender(<Modal open />)
 
       assertBodyContains('.ui.modal')
       assertBodyContains('.ui.dimmer')
     })
 
     it('hides the modal and dimmer on changing from true to false', () => {
-      wrapperMount(<Modal open />)
+      const { rerender } = render(<Modal open />)
       assertBodyContains('.ui.modal')
       assertBodyContains('.ui.dimmer')
 
-      wrapper.setProps({ open: false })
+      rerender(<Modal open={false} />)
 
       assertBodyContains('.ui.modal', false)
       assertBodyContains('.ui.dimmer', false)
@@ -222,7 +194,7 @@ describe('Modal', () => {
 
   describe('basic', () => {
     it('adds basic to the modal className', () => {
-      wrapperMount(<Modal basic open />)
+      render(<Modal basic open />)
       assertBodyContains('.ui.basic.modal')
     })
   })
@@ -232,7 +204,7 @@ describe('Modal', () => {
 
     sizes.forEach((size) => {
       it(`adds the "${size}" to the modal className`, () => {
-        wrapperMount(<Modal size={size} open />)
+        render(<Modal size={size} open />)
         assertBodyContains(`.ui.${size}.modal`)
       })
     })
@@ -240,136 +212,146 @@ describe('Modal', () => {
 
   describe('dimmer', () => {
     it('renders ModalDimmer by default', () => {
-      wrapperMount(<Modal open />)
-      wrapper.should.have.descendants('ModalDimmer')
+      render(<Modal open />)
+      assertBodyContains('.ui.page.modals.dimmer')
     })
 
     it('renders ModalDimmer when is "true"', () => {
-      wrapperMount(<Modal open dimmer />)
-      wrapper.should.have.descendants('ModalDimmer')
+      render(<Modal open dimmer />)
+      assertBodyContains('.ui.page.modals.dimmer')
     })
 
     it('passes "blurring" to ModalDimmer', () => {
-      wrapperMount(<Modal open dimmer='blurring' />)
-      wrapper.find('ModalDimmer').should.have.prop('blurring', true)
+      render(<Modal open dimmer='blurring' />)
+
+      // ModalDimmer applies "blurring" to its "mountNode", i.e. document.body
+      expect(document.body).toHaveClass('dimmable dimmed blurring')
     })
 
     it('passes "inverted" to ModalDimmer', () => {
-      wrapperMount(<Modal open dimmer='inverted' />)
-      wrapper.find('ModalDimmer').should.have.prop('inverted', true)
+      render(<Modal open dimmer='inverted' />)
+      expect(getDimmer()).toHaveClass('inverted')
     })
 
     describe('object', () => {
       it('passes props to a dimmer element', () => {
-        wrapperMount(<Modal open dimmer={{ className: 'bar', id: 'dimmer', inverted: true }} />)
+        render(<Modal open dimmer={{ className: 'bar', id: 'dimmer', inverted: true }} />)
 
-        wrapper.find('ModalDimmer').should.have.prop('inverted', true)
-        wrapper.find('.dimmer').should.have.className('bar')
-        wrapper.find('.dimmer').should.have.prop('id', 'dimmer')
+        expect(getDimmer()).toHaveClass('inverted')
+        expect(getDimmer()).toHaveClass('bar')
+        expect(getDimmer()).toHaveAttribute('id', 'dimmer')
       })
     })
   })
 
   describe('onOpen', () => {
     it('is called on trigger click', () => {
-      const onOpen = sandbox.spy()
-      wrapperMount(<Modal onOpen={onOpen} trigger={<div id='trigger' />} />)
+      const onOpen = vi.fn()
+      const { container } = render(<Modal onOpen={onOpen} trigger={<div id='trigger' />} />)
 
-      wrapper.find('#trigger').simulate('click')
-      onOpen.should.have.been.calledOnce()
-      onOpen.should.have.been.calledWithMatch({ type: 'click' }, { open: true })
+      fireEvent.click(container.querySelector('#trigger'))
+      expect(onOpen).toHaveBeenCalledTimes(1)
+      expect(onOpen).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining({ open: true }),
+      )
     })
 
     it('is not called on body click', () => {
-      const onOpen = sandbox.spy()
-      wrapperMount(<Modal onOpen={onOpen} />)
+      const onOpen = vi.fn()
+      render(<Modal onOpen={onOpen} />)
 
       domEvent.click(document.body)
-      onOpen.should.not.have.been.called()
+      expect(onOpen).not.toHaveBeenCalled()
     })
   })
 
   describe('onClose', () => {
     it('is called on dimmer click', () => {
-      const onClose = sandbox.spy()
-      wrapperMount(<Modal onClose={onClose} defaultOpen />)
+      const onClose = vi.fn()
+      render(<Modal onClose={onClose} defaultOpen />)
 
       domEvent.click('.ui.dimmer')
-      onClose.should.have.been.calledOnce()
-      onClose.should.have.been.calledWithMatch({}, { open: false })
+      expect(onClose).toHaveBeenCalledTimes(1)
+      expect(onClose).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ open: false }),
+      )
     })
 
     it('is called on click outside of the modal', () => {
-      const onClose = sandbox.spy()
-      wrapperMount(<Modal onClose={onClose} defaultOpen />)
+      const onClose = vi.fn()
+      render(<Modal onClose={onClose} defaultOpen />)
 
-      domEvent.click(document.querySelector('.ui.modal').parentNode)
-      onClose.should.have.been.calledOnce()
+      domEvent.click(getModal().parentNode)
+      expect(onClose).toHaveBeenCalledTimes(1)
     })
 
     it('is not called on mousedown inside and mouseup outside of the modal', () => {
-      const onClose = sandbox.spy()
-      wrapperMount(<Modal onClose={onClose} defaultOpen />)
+      const onClose = vi.fn()
+      render(<Modal onClose={onClose} defaultOpen />)
 
-      domEvent.mouseDown(document.querySelector('.ui.modal'))
-      domEvent.click(document.querySelector('.ui.modal').parentNode)
-      onClose.should.not.have.been.called()
+      domEvent.mouseDown(getModal())
+      domEvent.click(getModal().parentNode)
+      expect(onClose).not.toHaveBeenCalled()
     })
 
     it('is not called on click inside of the modal', () => {
-      const onClose = sandbox.spy()
-      wrapperMount(<Modal onClose={onClose} defaultOpen />)
+      const onClose = vi.fn()
+      render(<Modal onClose={onClose} defaultOpen />)
 
-      domEvent.click(document.querySelector('.ui.modal'))
-      onClose.should.not.have.been.called()
+      domEvent.click(getModal())
+      expect(onClose).not.toHaveBeenCalled()
     })
 
     it('is not called on body click', () => {
-      const onClose = sandbox.spy()
-      wrapperMount(<Modal onClose={onClose} defaultOpen />)
+      const onClose = vi.fn()
+      render(<Modal onClose={onClose} defaultOpen />)
 
       domEvent.click(document.body)
-      onClose.should.not.have.been.calledOnce()
+      expect(onClose).not.toHaveBeenCalled()
     })
 
     it('is called when pressing escape', () => {
-      const onClose = sandbox.spy()
-      wrapperMount(<Modal onClose={onClose} defaultOpen />)
+      const onClose = vi.fn()
+      render(<Modal onClose={onClose} defaultOpen />)
 
       domEvent.keyDown(document, { key: 'Escape' })
-      onClose.should.have.been.calledOnce()
+      expect(onClose).toHaveBeenCalledTimes(1)
     })
 
     it('is not called when the open prop changes to false', () => {
-      const onClose = sandbox.spy()
-      wrapperMount(<Modal onClose={onClose} defaultOpen />)
+      const onClose = vi.fn()
+      const { rerender } = render(<Modal onClose={onClose} defaultOpen />)
 
-      wrapper.setProps({ open: false })
-      onClose.should.not.have.been.called()
+      rerender(<Modal onClose={onClose} defaultOpen open={false} />)
+      assertBodyContains('.ui.modal', false)
+      expect(onClose).not.toHaveBeenCalled()
     })
 
     it('is not called when open changes to false programmatically', () => {
-      const onClose = sandbox.spy()
-      wrapperMount(<Modal onClose={onClose} defaultOpen />)
+      const onClose = vi.fn()
+      const { rerender } = render(<Modal onClose={onClose} defaultOpen />)
 
-      wrapper.setProps({ open: false })
-      onClose.should.not.have.been.called()
+      rerender(<Modal onClose={onClose} defaultOpen open={false} />)
+      assertBodyContains('.ui.modal', false)
+      expect(onClose).not.toHaveBeenCalled()
     })
 
     it('is not called on dimmer click when closeOnDimmerClick is false', () => {
-      const onClose = sandbox.spy()
-      wrapperMount(<Modal onClose={onClose} defaultOpen closeOnDimmerClick={false} />)
+      const onClose = vi.fn()
+      render(<Modal onClose={onClose} defaultOpen closeOnDimmerClick={false} />)
 
       domEvent.click('.ui.dimmer')
-      onClose.should.not.have.been.called()
+      expect(onClose).not.toHaveBeenCalled()
     })
 
     it('is not called on body click when closeOnDocumentClick is false', () => {
-      const onClose = sandbox.spy()
-      wrapperMount(<Modal onClose={onClose} defaultOpen closeOnDocumentClick={false} />)
+      const onClose = vi.fn()
+      render(<Modal onClose={onClose} defaultOpen closeOnDocumentClick={false} />)
 
       domEvent.click(document.body)
-      onClose.should.not.have.been.called()
+      expect(onClose).not.toHaveBeenCalled()
     })
 
     it('handles unmount without errors', () => {
@@ -384,7 +366,7 @@ describe('Modal', () => {
         )
       }
 
-      wrapperMount(<ControlledExample />)
+      render(<ControlledExample />)
       assertBodyContains('.ui.modal')
 
       domEvent.keyDown(document, { key: 'Escape' })
@@ -394,7 +376,7 @@ describe('Modal', () => {
 
   describe('closeOnEscape', () => {
     it('closes the modal when Escape is pressed by default', () => {
-      wrapperMount(<Modal defaultOpen closeOnEscape />)
+      render(<Modal defaultOpen closeOnEscape />)
 
       assertBodyContains('.ui.dimmer')
       domEvent.keyDown(document, { key: 'Escape' })
@@ -402,7 +384,7 @@ describe('Modal', () => {
     })
 
     it('closes the modal when true and Escape is pressed', () => {
-      wrapperMount(<Modal defaultOpen closeOnEscape />)
+      render(<Modal defaultOpen closeOnEscape />)
 
       assertBodyContains('.ui.dimmer')
       domEvent.keyDown(document, { key: 'Escape' })
@@ -410,7 +392,7 @@ describe('Modal', () => {
     })
 
     it('does not close the modal when false and Escape is pressed', () => {
-      wrapperMount(<Modal defaultOpen closeOnEscape={false} />)
+      render(<Modal defaultOpen closeOnEscape={false} />)
 
       assertBodyContains('.ui.dimmer')
       domEvent.keyDown(document, { key: 'Escape' })
@@ -420,21 +402,21 @@ describe('Modal', () => {
 
   describe('closeOnDocumentClick', () => {
     it('is false by default', () => {
-      wrapperMount(<Modal defaultOpen />)
+      render(<Modal defaultOpen />)
 
       assertBodyContains('.ui.dimmer')
       domEvent.click(document.body)
       assertBodyContains('.ui.dimmer', true)
     })
     it('closes the modal on document click when true', () => {
-      wrapperMount(<Modal defaultOpen closeOnDocumentClick />)
+      render(<Modal defaultOpen closeOnDocumentClick />)
 
       assertBodyContains('.ui.dimmer')
       domEvent.click(document.body)
       assertBodyContains('.ui.dimmer', false)
     })
     it('does not close the modal on document click when false', () => {
-      wrapperMount(<Modal defaultOpen closeOnDocumentClick={false} />)
+      render(<Modal defaultOpen closeOnDocumentClick={false} />)
 
       assertBodyContains('.ui.dimmer')
       domEvent.click(document.body)
@@ -447,23 +429,26 @@ describe('Modal', () => {
       const mountNode = document.createElement('div')
       document.body.appendChild(mountNode)
 
-      wrapperMount(
+      const { unmount } = render(
         <Modal mountNode={mountNode} open>
           foo
         </Modal>,
       )
       assertNodeContains(mountNode, '.ui.modal')
+
+      unmount()
+      document.body.removeChild(mountNode)
     })
   })
 
   describe('closeIcon', () => {
     it('is not present by default', () => {
-      wrapperMount(<Modal open>foo</Modal>)
+      render(<Modal open>foo</Modal>)
       assertBodyContains('.ui.modal .icon', false)
     })
 
     it('defaults to `close` when boolean', () => {
-      wrapperMount(
+      render(
         <Modal open closeIcon>
           foo
         </Modal>,
@@ -472,7 +457,7 @@ describe('Modal', () => {
     })
 
     it('is present when passed', () => {
-      wrapperMount(
+      render(
         <Modal open closeIcon='bullseye'>
           foo
         </Modal>,
@@ -481,105 +466,118 @@ describe('Modal', () => {
     })
 
     it('triggers onClose when clicked', () => {
-      const spy = sandbox.spy()
+      const spy = vi.fn()
 
-      wrapperMount(
+      render(
         <Modal onClose={spy} open closeIcon='bullseye'>
           foo
         </Modal>,
       )
       domEvent.click('.ui.modal .icon.bullseye')
-      spy.should.have.been.calledOnce()
+      expect(spy).toHaveBeenCalledTimes(1)
     })
   })
 
   describe('scrolling', () => {
     const innerHeight = window.innerHeight
 
+    // ModalDimmer applies "scrolling" to its "mountNode", i.e. document.body
+    const isScrolling = () => document.body.classList.contains('scrolling')
+    const waitForAnimationFrame = () =>
+      act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+
     afterEach(() => {
+      vi.restoreAllMocks()
+      window.innerHeight = innerHeight
       document.body.classList.remove('scrolling')
     })
 
-    after(() => {
-      window.innerHeight = innerHeight
-    })
-
     it('does not pass "scrolling" by default', () => {
-      wrapperMount(<Modal open />)
-      wrapper.find('ModalDimmer').should.have.prop('scrolling', false)
+      render(<Modal open />)
+
+      expect(getDimmer()).toBeInTheDocument()
+      expect(isScrolling()).toBe(false)
     })
 
-    it('does not pass "scrolling" when equal to the window height', (done) => {
+    it('does not pass "scrolling" when equal to the window height', async () => {
       /* 101 is `padding * 2 + 1, see Modal/utils */
       const height = window.innerHeight - 101
 
-      wrapperMount(
+      // jsdom has no layout, a modal's size is computed from its inline styles
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+        const elementHeight = parseFloat(this.style.height) || 0
+
+        return {
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          bottom: elementHeight,
+          right: 0,
+          width: 0,
+          height: elementHeight,
+        }
+      })
+
+      render(
         <Modal open style={{ height }}>
           foo
         </Modal>,
       )
 
-      requestAnimationFrame(() => {
-        wrapper.update()
-        wrapper.find('ModalDimmer').should.have.prop('scrolling', false)
+      await waitForAnimationFrame()
 
-        done()
-      })
+      expect(Element.prototype.getBoundingClientRect).toHaveBeenCalled()
+      expect(getDimmer()).toBeInTheDocument()
+      expect(isScrolling()).toBe(false)
     })
 
-    it('passes "scrolling" when taller than the window', (done) => {
+    it('passes "scrolling" when taller than the window', async () => {
       window.innerHeight = 10
-      wrapperMount(<Modal open>foo</Modal>)
+      render(<Modal open>foo</Modal>)
 
-      requestAnimationFrame(() => {
-        wrapper.update()
-        wrapper.find('ModalDimmer').should.have.prop('scrolling', true)
+      await waitForAnimationFrame()
 
-        done()
-      })
+      expect(isScrolling()).toBe(true)
     })
 
-    it('passes "scrolling" when the window grows/shrinks', (done) => {
-      wrapperMount(
+    it('passes "scrolling" when the window grows/shrinks', async () => {
+      render(
         <Modal open>
           <span />
         </Modal>,
       )
       window.innerHeight = 10
 
-      assertWithTimeout(
-        () => {
-          wrapper.update()
-          wrapper.find('ModalDimmer').should.have.prop('scrolling', true)
+      await waitFor(() => {
+        expect(isScrolling()).toBe(true)
+      })
 
-          window.innerHeight = 10000
-        },
-        () =>
-          assertWithTimeout(() => {
-            wrapper.update()
-            wrapper.find('ModalDimmer').should.have.prop('scrolling', false)
-          }, done),
-      )
+      window.innerHeight = 10000
+
+      await waitFor(() => {
+        expect(isScrolling()).toBe(false)
+      })
     })
   })
 
   describe('server-side', () => {
-    before(() => {
+    beforeAll(() => {
       isBrowser.override = false
     })
 
-    after(() => {
+    afterAll(() => {
       isBrowser.override = null
     })
 
     it('renders empty content when trigger is not a valid component', () => {
       const markup = ReactDOMServer.renderToStaticMarkup(<Modal />)
-      markup.should.equal('')
+      expect(markup).toBe('')
     })
 
     it('renders a valid trigger component', () => {
       const markup = ReactDOMServer.renderToStaticMarkup(<Modal trigger={<div id='trigger' />} />)
-      markup.should.equal('<div id="trigger"></div>')
+      expect(markup).toBe('<div id="trigger"></div>')
     })
   })
 })

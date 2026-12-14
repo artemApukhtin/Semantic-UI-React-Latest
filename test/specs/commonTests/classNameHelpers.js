@@ -1,19 +1,59 @@
+import { render } from '@testing-library/react'
 import _ from 'lodash'
 import React from 'react'
+import { expect, it } from 'vitest'
 
 import { consoleUtil } from 'test/utils'
+
+const toClassList = (className) => _.compact(String(className).split(' '))
+
+/**
+ * Renders an element and returns the className of its root DOM node.
+ * @param {React.ReactElement} element
+ * @returns {string}
+ */
+export const getClassName = (element) => {
+  const { container } = render(element)
+
+  return _.get(container, 'firstElementChild.className', '')
+}
+
+/**
+ * Asserts that a className contains all classes.
+ * @param {string} className
+ * @param {string} expected
+ */
+export const assertHasClassName = (className, expected) => {
+  const classList = toClassList(className)
+
+  toClassList(expected).forEach((expectedClass) => {
+    expect(classList, `"${className}" should contain "${expected}"`).toContain(expectedClass)
+  })
+}
+
+/**
+ * Asserts that a className does not contain all classes.
+ * @param {string} className
+ * @param {string} expected
+ */
+export const assertHasNoClassName = (className, expected) => {
+  const classList = toClassList(className)
+  const hasAll = toClassList(expected).every((expectedClass) => classList.includes(expectedClass))
+
+  expect(hasAll, `"${className}" should not contain "${expected}"`).toBe(false)
+}
 
 export const classNamePropValueBeforePropName = (Component, propKey, propValues, options = {}) => {
   const { className = propKey, requiredProps = {} } = options
 
   propValues.forEach((propVal) => {
     it(`adds "${propVal} ${className}" to className`, () => {
-      const wrapper = mount(
+      consoleUtil.disableOnce()
+      const elementClassName = getClassName(
         React.createElement(Component, { ...requiredProps, [propKey]: propVal }),
       )
-      const elementClassName = wrapper.childAt(0).getDOMNode().className
 
-      expect(elementClassName).include(`${propVal} ${className}`)
+      expect(elementClassName).toContain(`${propVal} ${className}`)
     })
   })
 }
@@ -25,13 +65,15 @@ export const noClassNameFromBoolProps = (Component, propKey, propValues, options
     it(`does not add any className when ${bool}`, () => {
       consoleUtil.disableOnce()
 
-      const wrapper = mount(React.createElement(Component, { ...requiredProps, [propKey]: bool }))
+      const elementClassName = getClassName(
+        React.createElement(Component, { ...requiredProps, [propKey]: bool }),
+      )
 
-      wrapper.should.not.have.className(className)
-      wrapper.should.not.have.className('true')
-      wrapper.should.not.have.className('false')
+      assertHasNoClassName(elementClassName, className)
+      assertHasNoClassName(elementClassName, 'true')
+      assertHasNoClassName(elementClassName, 'false')
 
-      propValues.forEach((propVal) => wrapper.should.not.have.className(propVal.toString()))
+      propValues.forEach((propVal) => assertHasNoClassName(elementClassName, propVal.toString()))
     }),
   )
 }
@@ -47,12 +89,12 @@ export const noDefaultClassNameFromProp = (Component, propKey, propValues, optio
 
   it('is not included in className when not defined', () => {
     consoleUtil.disableOnce()
-    const wrapper = mount(<Component {...requiredProps} />)
+    const elementClassName = getClassName(<Component {...requiredProps} />)
 
-    wrapper.should.not.have.className(className)
+    assertHasNoClassName(elementClassName, className)
 
     // ensure that none of the prop option values are in className
     // SUI classes ought to be built up using a declarative component API
-    propValues.forEach((propValue) => wrapper.should.not.have.className(propValue.toString()))
+    propValues.forEach((propValue) => assertHasNoClassName(elementClassName, propValue.toString()))
   })
 }

@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import StepContent from 'src/elements/Step/StepContent'
 import StepDescription from 'src/elements/Step/StepDescription'
 import StepTitle from 'src/elements/Step/StepTitle'

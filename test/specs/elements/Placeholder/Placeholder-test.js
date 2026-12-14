@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import Placeholder from 'src/elements/Placeholder'
 import PlaceholderHeader from 'src/elements/Placeholder/PlaceholderHeader'
 import PlaceholderImage from 'src/elements/Placeholder/PlaceholderImage'

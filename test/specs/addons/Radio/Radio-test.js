@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import Radio from 'src/addons/Radio/Radio'
 import Checkbox from 'src/modules/Checkbox/Checkbox'
@@ -9,17 +11,26 @@ describe('Radio', () => {
   common.forwardsRef(Radio, { tagName: 'input' })
 
   it('renders a radio Checkbox', () => {
-    const wrapper = shallow(<Radio />)
-    wrapper.type().should.equal(Checkbox)
+    const { container } = render(<Radio />)
+    const { container: checkboxContainer } = render(<Checkbox radio type='radio' />)
+    const root = container.firstElementChild
 
-    wrapper.should.have.prop('radio', true)
+    expect(root).toHaveClass('ui', 'radio', 'checkbox')
+    expect(root.querySelector('input')).toHaveAttribute('type', 'radio')
+    expect(root.outerHTML).toBe(checkboxContainer.firstElementChild.outerHTML)
   })
 
   it('is not a radio when slider', () => {
-    shallow(<Radio slider />).should.not.have.prop('radio')
+    const { container } = render(<Radio slider />)
+
+    expect(container.firstElementChild).toHaveClass('slider')
+    expect(container.firstElementChild).not.toHaveClass('radio')
   })
 
   it('is not a radio when toggle', () => {
-    shallow(<Radio toggle />).should.not.have.prop('radio')
+    const { container } = render(<Radio toggle />)
+
+    expect(container.firstElementChild).toHaveClass('toggle')
+    expect(container.firstElementChild).not.toHaveClass('radio')
   })
 })

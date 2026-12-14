@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import CommentMetadata from 'src/views/Comment/CommentMetadata'
 import * as common from 'test/specs/commonTests'
 
