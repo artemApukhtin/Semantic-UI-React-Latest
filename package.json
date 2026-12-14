@@ -16,15 +16,11 @@
   "scripts": {
     "build": "cross-env NODE_ENV=production gulp build",
     "build:dist": "gulp build:dist",
-    "prebuild:size": "gulp build:dist:es",
-    "build:size": "node bundle-size/bundle.js",
     "ci": "yarn tsd:test && yarn lint && yarn test",
     "lint": "cross-env NODE_ENV=production eslint . --ext .js,.ts,.tsx",
     "lint:fix": "yarn lint --fix",
     "prettier": "prettier --list-different \"**/*.{js,jsx,ts,tsx}\"",
     "prettier:fix": "prettier --write \"**/*.{js,jsx,ts,tsx}\"",
-    "prerelease": "yarn lint && yarn tsd:test && yarn test && cross-env NODE_ENV=production yarn build",
-    "release": "release-it",
     "satisfied": "satisfied --ignore \"webpack|react|react-dom\" --skip-invalid",
     "pretest": "yarn satisfied",
     "test": "cross-env NODE_ENV=test node -r @babel/register ./node_modules/karma/bin/karma start karma.conf.babel.js",
@@ -76,7 +72,6 @@
     "@babel/preset-env": "^7.23.7",
     "@babel/preset-react": "^7.23.3",
     "@babel/register": "^7.23.7",
-    "@size-limit/file": "^4.5.5",
     "@types/react": "18.0.5",
     "@typescript-eslint/eslint-plugin": "^3.7.1",
     "@typescript-eslint/parser": "^3.7.1",
@@ -123,17 +118,14 @@
     "react": "^17.0.0",
     "react-dom": "^17.0.0",
     "react-test-renderer": "^17.0.0",
-    "release-it": "^15.5.1",
     "rimraf": "^3.0.2",
     "satisfied": "^1.1.2",
     "simulant": "^0.2.2",
     "sinon": "^9.0.2",
     "sinon-chai": "^3.5.0",
-    "size-limit": "^4.5.5",
     "terser-webpack-plugin": "^3.0.8",
     "typescript": "^4.5.5",
     "webpack": "^4.28.4",
-    "webpack-bundle-analyzer": "^3.8.0",
     "webpack-cli": "^3.3.12"
   },
   "peerDependencies": {
@@ -145,17 +137,5 @@
     "react-dom": "^17.0.0",
     "react-is": "^17.0.0",
     "react-test-renderer": "^17.0.0"
-  },
-  "changelog": {
-    "repo": "Semantic-Org/Semantic-UI-React",
-    "cacheDir": ".changelog",
-    "labels": {
-      "PR: Breaking Change :boom:": ":boom: Breaking Change",
-      "PR: New Feature :rocket:": ":rocket: New Feature",
-      "PR: Bug Fix :bug:": ":bug: Bug Fix",
-      "PR: Docs :memo:": ":memo: Documentation",
-      "PR: Internal :house:": ":house: Internal",
-      "PR: Performance :running_woman:": ":running_woman: Performance"
-    }
   }
 }
