@@ -69,6 +69,22 @@
         "@typescript-eslint/no-explicit-any": "off",
         "@typescript-eslint/no-empty-interface": "off"
       }
+    },
+    {
+      "files": ["stories/**/*.jsx", ".storybook/**/*.jsx"],
+      "rules": {
+        // Stories are compiled with the automatic JSX runtime
+        "react/react-in-jsx-scope": "off",
+        "react/jsx-filename-extension": ["error", { "extensions": [".jsx"] }],
+        // Story `render` functions and decorators are called by Storybook inside a component
+        "react-hooks/rules-of-hooks": "off",
+        "react/prop-types": "off",
+        "react/display-name": "off",
+        "react/no-array-index-key": "off",
+        "react/no-unescaped-entities": "off",
+        "no-console": "off",
+        "import/prefer-default-export": "off"
+      }
     }
   ]
 }
