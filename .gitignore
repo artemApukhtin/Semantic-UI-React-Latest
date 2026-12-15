@@ -6,7 +6,6 @@
 .yarn-cache/
 
 coverage/
-dist/
 node_modules/
 storybook-static/
 tmp/
