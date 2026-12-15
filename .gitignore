@@ -2,16 +2,10 @@
 *.iml
 
 .DS_Store
-.changelog
 .idea/
 .yarn-cache/
 
 coverage/
-dist/
-docs/src/componentInfo
-docs/src/componentMenu.json
-docs/src/exampleSources.json
-docs/src/exampleMenus
-docs/dist/
 node_modules/
+storybook-static/
 tmp/
