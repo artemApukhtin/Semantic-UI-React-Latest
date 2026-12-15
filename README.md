@@ -33,6 +33,12 @@
 
 See the [**Documentation**][2] for an introduction, usage information, and examples.
 
+Semantic UI React supports React 17, 18 and 19. Note that React 19 no longer validates `propTypes`, so
+prop type warnings are only reported with React 17 and 18.
+
+Popup positioning is powered by [Floating UI](https://floating-ui.com/): the `popperModifiers` prop was replaced
+by `popperMiddleware`, `offset` keeps the `[skidding, distance]` format.
+
 ## Built With
 
 <p align="center">

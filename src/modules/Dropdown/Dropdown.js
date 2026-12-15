@@ -1,4 +1,3 @@
-import EventStack from '@semantic-ui-react/event-stack'
 import cx from 'clsx'
 import keyboardKey from 'keyboard-key'
 import _ from 'lodash'
@@ -11,6 +10,7 @@ import {
   childrenUtils,
   customPropTypes,
   doesNodeContainClick,
+  eventStack,
   getComponentType,
   getUnhandledProps,
   makeDebugger,
@@ -158,6 +158,15 @@ class DropdownInner extends Component {
     if (open) {
       this.open(null, false)
     }
+
+    this.syncEventStack()
+  }
+
+  componentWillUnmount() {
+    debug('componentWillUnmount()')
+
+    this.subscriptions.forEach(({ name, handler }) => eventStack.unsub(name, handler))
+    this.subscriptions.clear()
   }
 
   shouldComponentUpdate(nextProps, nextState) {
@@ -221,11 +230,35 @@ class DropdownInner extends Component {
     if (prevState.selectedIndex !== this.state.selectedIndex) {
       this.scrollSelectedItemIntoView()
     }
+
+    this.syncEventStack()
   }
 
   // ----------------------------------------
   // Document Event Handlers
   // ----------------------------------------
+
+  /** Handlers that are subscribed to document events at the moment. */
+  subscriptions = new Map()
+
+  /** Subscribes to document events when they are needed and unsubscribes when they are not. */
+  syncEventStack = () => {
+    const { focus, open } = this.state
+
+    const toggle = (key, name, handler, enabled) => {
+      if (enabled && !this.subscriptions.has(key)) {
+        eventStack.sub(name, handler)
+        this.subscriptions.set(key, { name, handler })
+      } else if (!enabled && this.subscriptions.has(key)) {
+        eventStack.unsub(name, handler)
+        this.subscriptions.delete(key)
+      }
+    }
+
+    toggle('escape', 'keydown', this.closeOnEscape, open)
+    toggle('click', 'click', this.closeOnDocumentClick, open)
+    toggle('backspace', 'keydown', this.removeItemOnBackspace, focus)
+  }
 
   // onChange needs to receive a value
   // can't rely on props.value if we are controlled
@@ -1091,7 +1124,7 @@ class DropdownInner extends Component {
       simple,
       trigger,
     } = this.props
-    const { focus, open, upward } = this.state
+    const { open, upward } = this.state
 
     // Classes
     const classes = cx(
@@ -1151,11 +1184,6 @@ class DropdownInner extends Component {
           autoGenerateKey: false,
         })}
         {this.renderMenu()}
-
-        {open && <EventStack name='keydown' on={this.closeOnEscape} />}
-        {open && <EventStack name='click' on={this.closeOnDocumentClick} />}
-
-        {focus && <EventStack name='keydown' on={this.removeItemOnBackspace} />}
       </ElementType>
     )
   }

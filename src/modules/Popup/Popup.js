@@ -2,8 +2,6 @@ import cx from 'clsx'
 import _ from 'lodash'
 import PropTypes from 'prop-types'
 import * as React from 'react'
-import { Popper } from 'react-popper'
-import shallowEqual from 'shallowequal'
 
 import {
   childrenUtils,
@@ -13,15 +11,14 @@ import {
   getUnhandledProps,
   makeDebugger,
   SUI,
-  useIsomorphicLayoutEffect,
   getKeyOnly,
   getKeyOrValueAndKey,
   useMergedRefs,
-  usePrevious,
 } from '../../lib'
 import Portal from '../../addons/Portal'
 import { placementMapping, positions, positionsMapping } from './lib/positions'
 import createReferenceProxy from './lib/createReferenceProxy'
+import PopupPositioner from './lib/PopupPositioner'
 import PopupContent from './PopupContent'
 import PopupHeader from './PopupHeader'
 
@@ -93,22 +90,6 @@ function partitionPortalProps(unhandledProps, disabled) {
 }
 
 /**
- * Performs updates when "popperDependencies" are not shallow equal.
- *
- * @param {Array} popperDependencies
- * @param {React.Ref} positionUpdate
- */
-function usePositioningEffect(popperDependencies, positionUpdate) {
-  const previousDependencies = usePrevious(popperDependencies)
-
-  useIsomorphicLayoutEffect(() => {
-    if (positionUpdate.current) {
-      positionUpdate.current()
-    }
-  }, [shallowEqual(previousDependencies, popperDependencies)])
-}
-
-/**
  * A Popup displays additional information on top of a page.
  */
 const Popup = React.forwardRef(function (props, ref) {
@@ -128,7 +109,7 @@ const Popup = React.forwardRef(function (props, ref) {
     pinned = false,
     popper,
     popperDependencies,
-    popperModifiers = [],
+    popperMiddleware,
     position = 'top left',
     positionFixed,
     size,
@@ -141,15 +122,7 @@ const Popup = React.forwardRef(function (props, ref) {
   const { contentRestProps, portalRestProps } = partitionPortalProps(unhandledProps, disabled)
 
   const elementRef = useMergedRefs(ref)
-  const positionUpdate = React.useRef()
   const triggerRef = React.useRef()
-  const zIndexWasSynced = React.useRef(false)
-
-  // ----------------------------------------
-  // Effects
-  // ----------------------------------------
-
-  usePositioningEffect(popperDependencies, positionUpdate)
 
   // ----------------------------------------
   // Handlers
@@ -172,8 +145,6 @@ const Popup = React.forwardRef(function (props, ref) {
 
   const handlePortalUnmount = (e) => {
     debug('handlePortalUnmount()')
-
-    positionUpdate.current = null
     _.invoke(props, 'onUnmount', e, props)
   }
 
@@ -181,14 +152,7 @@ const Popup = React.forwardRef(function (props, ref) {
   // Render
   // ----------------------------------------
 
-  const renderBody = ({
-    placement: popperPlacement,
-    ref: popperRef,
-    update,
-    style: popperStyle,
-  }) => {
-    positionUpdate.current = update
-
+  const renderBody = ({ placement: popperPlacement, ref: popperRef, style: popperStyle }) => {
     const classes = cx(
       'ui',
       placementMapping[popperPlacement],
@@ -224,9 +188,8 @@ const Popup = React.forwardRef(function (props, ref) {
       </ElementType>
     )
 
-    // https://github.com/popperjs/popper-core/blob/f1f9d1ab75b6b0e962f90a5b2a50f6cfd307d794/src/createPopper.js#L136-L137
     // Heads up!
-    // A wrapping `div` there is a pure magic, it's required as Popper warns on margins that are
+    // A wrapping `div` there is required as positioning does not handle margins that are
     // defined by SUI CSS. It also means that this `div` will be positioned instead of `content`.
     return createHTMLDivision(popper || {}, {
       overrideProps: {
@@ -246,47 +209,6 @@ const Popup = React.forwardRef(function (props, ref) {
     return trigger
   }
 
-  const modifiers = [
-    { name: 'arrow', enabled: false },
-    { name: 'eventListeners', options: { scroll: !!eventsEnabled, resize: !!eventsEnabled } },
-    { name: 'flip', enabled: !pinned },
-    { name: 'preventOverflow', enabled: !!offset },
-    { name: 'offset', enabled: !!offset, options: { offset } },
-    ...popperModifiers,
-
-    // We are syncing zIndex from `.ui.popup.content` to avoid layering issues as in SUIR we are using an additional
-    // `div` for Popper.js
-    // https://github.com/Semantic-Org/Semantic-UI-React/issues/4083
-    {
-      name: 'syncZIndex',
-      enabled: true,
-      phase: 'beforeRead',
-      fn: ({ state }) => {
-        if (zIndexWasSynced.current) {
-          return
-        }
-
-        // if zIndex defined in <Popup popper={{ style: {} }} /> there is no sense to override it
-        const definedZIndex = popper?.style?.zIndex
-
-        if (_.isUndefined(definedZIndex)) {
-          // eslint-disable-next-line no-param-reassign
-          state.elements.popper.style.zIndex = window.getComputedStyle(
-            state.elements.popper.firstChild,
-          ).zIndex
-        }
-
-        zIndexWasSynced.current = true
-      },
-      effect: () => {
-        return () => {
-          zIndexWasSynced.current = false
-        }
-      },
-    },
-  ]
-  debug('popper modifiers:', modifiers)
-
   const referenceElement = createReferenceProxy(_.isNil(context) ? triggerRef : context)
   const mergedPortalProps = { ...getPortalProps(props), ...portalRestProps }
 
@@ -303,14 +225,20 @@ const Popup = React.forwardRef(function (props, ref) {
       triggerRef={triggerRef}
       hideOnScroll={hideOnScroll}
     >
-      <Popper
-        modifiers={modifiers}
+      <PopupPositioner
+        dependencies={popperDependencies}
+        eventsEnabled={!!eventsEnabled}
+        middleware={popperMiddleware}
+        offset={offset}
+        pinned={pinned}
         placement={positionsMapping[position]}
-        strategy={positionFixed ? 'fixed' : null}
+        positionFixed={positionFixed}
         referenceElement={referenceElement}
+        // if zIndex defined in <Popup popper={{ style: {} }} /> there is no sense to override it
+        syncZIndex={_.isUndefined(popper?.style?.zIndex)}
       >
         {renderBody}
-      </Popper>
+      </PopupPositioner>
     </Portal>
   )
 })
@@ -338,7 +266,7 @@ Popup.propTypes = {
   /** A disabled popup only renders its trigger. */
   disabled: PropTypes.bool,
 
-  /** Enables the Popper.js event listeners. */
+  /** Updates the position of the popup on scroll and resize events. */
   eventsEnabled: PropTypes.bool,
 
   /** A flowing Popup has no maximum width and continues to flow to fit its content. */
@@ -366,7 +294,7 @@ Popup.propTypes = {
    * - `skidding` displaces the Popup along the reference element
    * - `distance` displaces the Popup away from, or toward, the reference element in the direction of its placement. A positive number displaces it further away, while a negative number lets it overlap the reference.
    *
-   * @see https://popper.js.org/docs/v2/modifiers/offset/
+   * A function receives `{ placement, popper, reference }` and should return the same array.
    */
   offset: PropTypes.oneOfType([PropTypes.func, PropTypes.arrayOf(PropTypes.number)]),
 
@@ -414,14 +342,14 @@ Popup.propTypes = {
   /** Position for the popover. */
   position: PropTypes.oneOf(positions),
 
-  /** Tells `Popper.js` to use the `position: fixed` strategy to position the popover. */
+  /** Tells Floating UI to use the `position: fixed` strategy to position the popover. */
   positionFixed: PropTypes.bool,
 
   /** A wrapping element for an actual content that will be used for positioning. */
   popper: customPropTypes.itemShorthand,
 
-  /** An array containing custom settings for the Popper.js modifiers. */
-  popperModifiers: PropTypes.array,
+  /** An array containing additional Floating UI middleware, it is applied after the built-in ones. */
+  popperMiddleware: PropTypes.array,
 
   /** A popup can have dependencies which update will schedule a position update. */
   popperDependencies: PropTypes.array,

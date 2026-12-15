@@ -18,6 +18,7 @@ export eventStack from './eventStack'
 
 export * from './factories'
 export getComponentType from './getComponentType'
+export getElementRef from './getElementRef'
 export getUnhandledProps from './getUnhandledProps'
 
 export {
@@ -49,6 +50,8 @@ export { makeDebugger }
 export useAutoControlledValue from './hooks/useAutoControlledValue'
 export useClassNamesOnNode from './hooks/useClassNamesOnNode'
 export useEventCallback from './hooks/useEventCallback'
+export useEventListener from './hooks/useEventListener'
+export useEventStack from './hooks/useEventStack'
 export useForceUpdate from './hooks/useForceUpdate'
 export useIsomorphicLayoutEffect from './hooks/useIsomorphicLayoutEffect'
 export useMergedRefs, { setRef } from './hooks/useMergedRefs'

@@ -13,12 +13,6 @@
       "options": {
         "parser": "json"
       }
-    },
-    {
-      "files": "docs/src/examples/**/*.js",
-      "options": {
-        "printWidth": 80
-      }
     }
   ]
 }

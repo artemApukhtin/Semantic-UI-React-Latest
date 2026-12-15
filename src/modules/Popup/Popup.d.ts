@@ -1,15 +1,21 @@
 import * as React from 'react'
-import * as Popper from '@popperjs/core'
+import type { Middleware, Placement } from '@floating-ui/react'
 
 import { SemanticShorthandItem } from '../../generic'
 import { StrictPortalProps } from '../../addons/Portal'
 import PopupContent, { PopupContentProps } from './PopupContent'
 import PopupHeader, { PopupHeaderProps } from './PopupHeader'
 
+type PopupRect = {
+  x: number
+  y: number
+  width: number
+  height: number
+}
 type PopperOffsetsFunctionParams = {
-  popper: Popper.Rect
-  reference: Popper.Rect
-  placement: Popper.Placement
+  popper: PopupRect
+  reference: PopupRect
+  placement: Placement
 }
 type PopperOffsetsFunction = (params: PopperOffsetsFunctionParams) => [number?, number?]
 
@@ -39,7 +45,7 @@ export interface StrictPopupProps extends StrictPortalProps {
   /** A disabled popup only renders its trigger. */
   disabled?: boolean
 
-  /** Enables the Popper.js event listeners. */
+  /** Updates the position of the popup on scroll and resize events. */
   eventsEnabled?: boolean
 
   /** A flowing Popup has no maximum width and continues to flow to fit its content. */
@@ -63,7 +69,7 @@ export interface StrictPopupProps extends StrictPortalProps {
    * - `skidding` displaces the Popup along the reference element
    * - `distance` displaces the Popup away from, or toward, the reference element in the direction of its placement. A positive number displaces it further away, while a negative number lets it overlap the reference.
    *
-   * @see https://popper.js.org/docs/v2/modifiers/offset/
+   * A function receives `{ placement, popper, reference }` and should return the same array.
    */
   offset?: [number, number?] | PopperOffsetsFunction
 
@@ -116,14 +122,14 @@ export interface StrictPopupProps extends StrictPortalProps {
     | 'top center'
     | 'bottom center'
 
-  /** Tells `Popper.js` to use the `position: fixed` strategy to position the popover. */
+  /** Tells Floating UI to use the `position: fixed` strategy to position the popover. */
   positionFixed?: boolean
 
   /** A wrapping element for an actual content that will be used for positioning. */
   popper?: SemanticShorthandItem<React.HTMLAttributes<HTMLDivElement>>
 
-  /** An array containing custom settings for the Popper.js modifiers. */
-  popperModifiers?: any[]
+  /** An array containing additional Floating UI middleware, it is applied after the built-in ones. */
+  popperMiddleware?: Middleware[]
 
   /** A popup can have dependencies which update will schedule a position update. */
   popperDependencies?: any[]

@@ -1,7 +1,8 @@
 import * as React from 'react'
-import ReactIs from 'react-is'
 
-import { useMergedRefs } from '../../lib'
+import { getElementRef, useMergedRefs } from '../../lib'
+
+const REACT_FORWARD_REF_TYPE = Symbol.for('react.forward_ref')
 
 /**
  * Assigns merged ref to an existing element is possible or wraps it with an additional "div".
@@ -10,10 +11,10 @@ import { useMergedRefs } from '../../lib'
  * @param {React.Ref} userRef
  */
 export default function usePortalElement(node, userRef) {
-  const ref = useMergedRefs(node.ref, userRef)
+  const ref = useMergedRefs(getElementRef(node), userRef)
 
   if (React.isValidElement(node)) {
-    if (ReactIs.isForwardRef(node)) {
+    if (node.type?.$$typeof === REACT_FORWARD_REF_TYPE) {
       return React.cloneElement(node, { ref })
     }
 

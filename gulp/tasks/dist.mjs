@@ -1,10 +1,12 @@
+import { createRequire } from 'module'
+
 import gulp from 'gulp'
 import rimraf from 'rimraf'
 
 import sh from '../sh.mjs'
 
 const { dest, task, series, src, parallel } = gulp
-const { paths } = (await import('../../config.js')).default
+const { paths } = createRequire(import.meta.url)('../../config.js')
 
 // ----------------------------------------
 // Clean
@@ -32,14 +34,7 @@ task('build:dist:es', (cb) => {
   sh(`yarn cross-env NODE_ENV=build-es babel ${paths.src()} -d ${paths.dist('es')}`, cb)
 })
 
-task('build:dist:umd', (cb) => {
-  sh(
-    `yarn cross-env NODE_ENV=build-umd webpack --config ${paths.base('webpack.umd.config.js')}`,
-    cb,
-  )
-})
-
-task('build:dist', parallel('build:dist:commonjs', 'build:dist:es', 'build:dist:umd'))
+task('build:dist', parallel('build:dist:commonjs', 'build:dist:es'))
 
 // ----------------------------------------
 // Default
