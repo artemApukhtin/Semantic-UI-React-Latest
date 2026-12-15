@@ -17,9 +17,6 @@ const envConfig = {
   path_base: __dirname,
   dir_src: 'src',
   dir_dist: 'dist',
-  dir_docs_dist: 'docs/dist',
-  dir_docs_public: 'docs/public',
-  dir_docs_src: 'docs/src',
 }
 
 // ------------------------------------
@@ -31,9 +28,6 @@ const paths = {
   base,
   src: base.bind(null, envConfig.dir_src),
   dist: base.bind(null, envConfig.dir_dist),
-  docsDist: base.bind(null, envConfig.dir_docs_dist),
-  docsPublic: base.bind(null, envConfig.dir_docs_public),
-  docsSrc: base.bind(null, envConfig.dir_docs_src),
 }
 
 const config = {
@@ -55,7 +49,7 @@ const config = {
   },
   compiler_hash_type: 'hash',
   compiler_fail_on_warning: __TEST__ || __PROD__,
-  compiler_output_path: paths.base(envConfig.dir_docs_dist),
+  compiler_output_path: paths.base(envConfig.dir_dist),
   compiler_public_path: '/',
   compiler_stats: {
     hash: false, // the hash of the compilation

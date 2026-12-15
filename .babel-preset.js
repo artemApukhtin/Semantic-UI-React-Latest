@@ -1,9 +1,7 @@
 const { NODE_ENV } = process.env
 
 const isESBuild = NODE_ENV === 'build-es'
-const isUMDBuild = NODE_ENV === 'build-umd'
-const isLibBuild = NODE_ENV === 'build' || isESBuild || isUMDBuild
-const isDocsBuild = NODE_ENV === 'development' || NODE_ENV === 'production'
+const isLibBuild = NODE_ENV === 'build' || isESBuild
 
 const browsers = [
   'last 8 versions',
@@ -21,7 +19,7 @@ const plugins = [
   [
     '@babel/plugin-transform-runtime',
     {
-      regenerator: isDocsBuild,
+      regenerator: false,
       useESModules: isESBuild,
       // https://github.com/babel/babel/issues/10261
       version: require('@babel/runtime/package.json').version,
@@ -36,12 +34,18 @@ const plugins = [
   [
     'transform-next-use-client',
     {
-      customClientImports: ['useAutoControlledValue', 'useEventCallback', 'useMergedRefs'],
+      customClientImports: [
+        'useAutoControlledValue',
+        'useEventCallback',
+        'useEventListener',
+        'useEventStack',
+        'useMergedRefs',
+      ],
     },
   ],
   // CJS modules are not tree-shakable in any bundler by default
   // https://github.com/formium/tsdx#using-lodash
-  (isESBuild || isUMDBuild) && [
+  isESBuild && [
     'babel-plugin-transform-rename-import',
     {
       replacements: [{ original: 'lodash', replacement: 'lodash-es' }],
@@ -52,8 +56,7 @@ const plugins = [
   [
     'transform-react-remove-prop-types',
     {
-      mode: isUMDBuild ? 'remove' : 'wrap',
-      removeImport: isUMDBuild,
+      mode: 'wrap',
     },
   ],
   // A plugin for removal of debug in production builds
@@ -74,7 +77,7 @@ module.exports = () => ({
     [
       '@babel/env',
       {
-        modules: isESBuild || isUMDBuild ? false : 'commonjs',
+        modules: isESBuild ? false : 'commonjs',
         loose: true,
         targets: { browsers },
       },
@@ -82,23 +85,4 @@ module.exports = () => ({
     '@babel/react',
   ],
   plugins,
-  env: {
-    development: {
-      plugins: ['react-hot-loader/babel'],
-    },
-    test: {
-      plugins: [['istanbul', { include: ['src'] }]],
-    },
-  },
-  overrides: [
-    // A workaround to avoid collisions between "babel-plugin-dynamic-import-node" & "universal-import"
-    {
-      test: /react-static-routes.js/,
-      plugins: [
-        ['universal-import', { disableWarnings: true }],
-        '@babel/plugin-transform-modules-commonjs',
-      ],
-      presets: [['@babel/env', { modules: false }]],
-    },
-  ],
 })

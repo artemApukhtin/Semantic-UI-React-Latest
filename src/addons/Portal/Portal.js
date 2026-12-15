@@ -1,4 +1,3 @@
-import EventStack from '@semantic-ui-react/event-stack'
 import keyboardKey from 'keyboard-key'
 import _ from 'lodash'
 import PropTypes from 'prop-types'
@@ -10,6 +9,7 @@ import {
   makeDebugger,
   useAutoControlledValue,
   useEventCallback,
+  useEventStack,
 } from '../../lib'
 import useTrigger from './utils/useTrigger'
 import PortalInner from './PortalInner'
@@ -268,35 +268,37 @@ function Portal(props) {
     mouseEnterTimer.current = openPortalWithTimeout(e, mouseEnterDelay)
   }
 
+  // ----------------------------------------
+  // Document Event Listeners
+  // ----------------------------------------
+
+  // Heads up! Events are listened in a capture phase on a document, "mouseenter" and "mouseleave" are
+  // listened on the portal content as they do not bubble.
+  useEventStack('mouseleave', handlePortalMouseLeave, {
+    enabled: open,
+    pool: eventPool,
+    target: contentRef,
+  })
+  useEventStack('mouseenter', handlePortalMouseEnter, {
+    enabled: open,
+    pool: eventPool,
+    target: contentRef,
+  })
+  useEventStack('mousedown', handleDocumentMouseDown, { enabled: open, pool: eventPool })
+  useEventStack('click', handleDocumentClick, { enabled: open, pool: eventPool })
+  useEventStack('keydown', handleEscape, { enabled: open, pool: eventPool })
+
   return (
     <>
       {open && (
-        <>
-          <PortalInner
-            mountNode={mountNode}
-            onMount={() => _.invoke(props, 'onMount', null, props)}
-            onUnmount={() => _.invoke(props, 'onUnmount', null, props)}
-            ref={contentRef}
-          >
-            {children}
-          </PortalInner>
-
-          <EventStack
-            name='mouseleave'
-            on={handlePortalMouseLeave}
-            pool={eventPool}
-            target={contentRef}
-          />
-          <EventStack
-            name='mouseenter'
-            on={handlePortalMouseEnter}
-            pool={eventPool}
-            target={contentRef}
-          />
-          <EventStack name='mousedown' on={handleDocumentMouseDown} pool={eventPool} />
-          <EventStack name='click' on={handleDocumentClick} pool={eventPool} />
-          <EventStack name='keydown' on={handleEscape} pool={eventPool} />
-        </>
+        <PortalInner
+          mountNode={mountNode}
+          onMount={() => _.invoke(props, 'onMount', null, props)}
+          onUnmount={() => _.invoke(props, 'onUnmount', null, props)}
+          ref={contentRef}
+        >
+          {children}
+        </PortalInner>
       )}
       {trigger &&
         React.cloneElement(trigger, {

@@ -338,9 +338,11 @@ class SearchInner extends Component {
     if (nextIndex > lastIndex) nextIndex = 0
     else if (nextIndex < 0) nextIndex = lastIndex
 
-    this.setState({ selectedIndex: nextIndex })
-    this.scrollSelectedItemIntoView()
-    this.handleSelectionChange(e)
+    // state updates may be batched, the DOM and the selected result are read after the update
+    this.setState({ selectedIndex: nextIndex }, () => {
+      this.scrollSelectedItemIntoView()
+      this.handleSelectionChange(e)
+    })
   }
 
   // ----------------------------------------
