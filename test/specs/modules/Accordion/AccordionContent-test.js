@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import AccordionContent from 'src/modules/Accordion/AccordionContent'
 import * as common from 'test/specs/commonTests'
 

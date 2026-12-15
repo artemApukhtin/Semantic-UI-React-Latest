@@ -1,5 +1,7 @@
+import { render } from '@testing-library/react'
 import faker from 'faker'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import ListContent from 'src/elements/List/ListContent'
 import { SUI } from 'src/lib'
@@ -24,11 +26,12 @@ describe('ListContent', () => {
     }
 
     it('renders content without wrapping ListContent', () => {
-      const wrapper = shallow(<ListContent {...baseProps} />)
+      const { container } = render(<ListContent {...baseProps} />)
+      const root = container.firstElementChild
 
-      wrapper.find('ListHeader').should.have.prop('content', baseProps.header)
-      wrapper.find('ListDescription').should.have.prop('content', baseProps.description)
-      wrapper.should.contain.text(baseProps.content)
+      expect(root.querySelector(':scope > .header').textContent).toBe(baseProps.header)
+      expect(root.querySelector(':scope > .description').textContent).toBe(baseProps.description)
+      expect(root).toHaveTextContent(baseProps.content)
     })
   })
 })

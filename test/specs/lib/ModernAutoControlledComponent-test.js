@@ -1,7 +1,9 @@
 /* eslint-disable no-console */
+import { act, render } from '@testing-library/react'
 import faker from 'faker'
 import _ from 'lodash'
 import React from 'react'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import { ModernAutoControlledComponent as AutoControlledComponent } from 'src/lib'
 import { consoleUtil } from 'test/utils'
@@ -33,6 +35,27 @@ const makeDefaultProps = (props) =>
     res[toDefaultName(key)] = val
   })
 
+/**
+ * Renders TestClass with a ref to its instance, so that the component state can be inspected and
+ * updated via the public React component API.
+ */
+const renderTestClass = (props = {}) => {
+  const ref = React.createRef()
+  const { rerender } = render(<TestClass {...props} ref={ref} />)
+
+  return {
+    getState: () => ref.current.state,
+    setState: (state) => {
+      act(() => {
+        ref.current.setState(state)
+      })
+    },
+    setProps: (nextProps) => {
+      rerender(<TestClass {...props} {...nextProps} ref={ref} />)
+    },
+  }
+}
+
 describe('extending AutoControlledComponent', () => {
   beforeEach(() => {
     TestClass = createTestClass({ autoControlledProps: [], state: {} })
@@ -40,7 +63,7 @@ describe('extending AutoControlledComponent', () => {
 
   it('does not throw with a `null` state', () => {
     TestClass = createTestClass({ autoControlledProps: [], state: null })
-    shallow(<TestClass />)
+    expect(() => renderTestClass()).not.toThrow()
   })
 
   it('getAutoControlledStateFromProps', () => {
@@ -58,18 +81,18 @@ describe('extending AutoControlledComponent', () => {
         modifiedValue: `${state.value} + auto`,
       }
     }
-    const wrapper = shallow(<TestClass open />)
+    const state = renderTestClass({ open: true }).getState()
 
-    wrapper.should.have.state('open', true)
-    wrapper.should.have.state('openProp', true)
+    expect(state).toHaveProperty('open', true)
+    expect(state).toHaveProperty('openProp', true)
 
     // will be "true" because logic of ACC was executed before
-    wrapper.should.have.state('openState', true)
+    expect(state).toHaveProperty('openState', true)
 
     // "getAutoControlledStateFromProps" has access to whole state
-    wrapper.should.have.state('modifiedValue', 'initial + auto')
+    expect(state).toHaveProperty('modifiedValue', 'initial + auto')
     // original "value" will be kept
-    wrapper.should.have.state('value', 'initial')
+    expect(state).toHaveProperty('value', 'initial')
   })
 
   describe('setState', () => {
@@ -81,10 +104,10 @@ describe('extending AutoControlledComponent', () => {
       const randomValue = faker.hacker.verb()
 
       TestClass = createTestClass({ autoControlledProps })
-      const wrapper = shallow(<TestClass />)
+      const component = renderTestClass()
 
-      wrapper.setState({ [randomProp]: randomValue })
-      wrapper.should.have.state(randomProp, randomValue)
+      component.setState({ [randomProp]: randomValue })
+      expect(component.getState()).toHaveProperty(randomProp, randomValue)
     })
 
     it('does not set state for props defined by the parent', () => {
@@ -97,15 +120,15 @@ describe('extending AutoControlledComponent', () => {
       const randomValue = faker.hacker.phrase()
 
       TestClass = createTestClass({ autoControlledProps, state: {} })
-      const wrapper = shallow(<TestClass {...props} />)
+      const component = renderTestClass(props)
 
-      wrapper.setState({ [randomProp]: randomValue })
+      component.setState({ [randomProp]: randomValue })
 
       // not updated
-      wrapper.should.not.have.state(randomProp, randomValue)
+      expect(component.getState()).not.toHaveProperty(randomProp, randomValue)
 
       // is original value
-      wrapper.should.have.state(randomProp, props[randomProp])
+      expect(component.getState()).toHaveProperty(randomProp, props[randomProp])
     })
 
     it('sets state for props passed as undefined by the parent', () => {
@@ -120,11 +143,11 @@ describe('extending AutoControlledComponent', () => {
       props[randomProp] = undefined
 
       TestClass = createTestClass({ autoControlledProps, state: {} })
-      const wrapper = shallow(<TestClass {...props} />)
+      const component = renderTestClass(props)
 
-      wrapper.setState({ [randomProp]: randomValue })
+      component.setState({ [randomProp]: randomValue })
 
-      wrapper.should.have.state(randomProp, randomValue)
+      expect(component.getState()).toHaveProperty(randomProp, randomValue)
     })
 
     it('does not set state for props passed as null by the parent', () => {
@@ -139,15 +162,15 @@ describe('extending AutoControlledComponent', () => {
       props[randomProp] = null
 
       TestClass = createTestClass({ autoControlledProps, state: {} })
-      const wrapper = shallow(<TestClass {...props} />)
+      const component = renderTestClass(props)
 
-      wrapper.setState({ [randomProp]: randomValue })
+      component.setState({ [randomProp]: randomValue })
 
       // not updated
-      wrapper.should.not.have.state(randomProp, randomValue)
+      expect(component.getState()).not.toHaveProperty(randomProp, randomValue)
 
       // is original value
-      wrapper.should.have.state(randomProp, props[randomProp])
+      expect(component.getState()).toHaveProperty(randomProp, props[randomProp])
     })
   })
 
@@ -159,23 +182,23 @@ describe('extending AutoControlledComponent', () => {
       const autoControlledProps = _.keys(props)
 
       TestClass = createTestClass({ autoControlledProps, state: {} })
-      const wrapper = shallow(<TestClass {...props} />)
+      const state = renderTestClass(props).getState()
 
-      _.each(props, (val, key) => wrapper.should.have.state(key, val))
+      _.each(props, (val, key) => expect(state).toHaveProperty(key, val))
     })
 
     it('does not include non autoControlledProps', () => {
       const props = makeProps()
-      const wrapper = shallow(<TestClass {...props} />)
+      const state = renderTestClass(props).getState()
 
-      _.each(props, (val, key) => wrapper.should.not.have.state(key, val))
+      _.each(props, (val, key) => expect(state).not.toHaveProperty(key, val))
     })
 
     it('includes non autoControlled state', () => {
       const props = makeProps()
 
       TestClass = createTestClass({ autoControlledProps: [], state: { foo: 'bar' } })
-      shallow(<TestClass {...props} />).should.have.state('foo', 'bar')
+      expect(renderTestClass(props).getState()).toHaveProperty('foo', 'bar')
     })
 
     it('uses the initial state if default and regular props are undefined', () => {
@@ -186,7 +209,7 @@ describe('extending AutoControlledComponent', () => {
 
       TestClass = createTestClass({ autoControlledProps, defaultProps, state: { foo: 'bar' } })
 
-      shallow(<TestClass foo={undefined} />).should.have.state('foo', 'bar')
+      expect(renderTestClass({ foo: undefined }).getState()).toHaveProperty('foo', 'bar')
     })
 
     it('uses the default prop if the regular prop is undefined', () => {
@@ -197,7 +220,7 @@ describe('extending AutoControlledComponent', () => {
 
       TestClass = createTestClass({ autoControlledProps, defaultProps, state: {} })
 
-      shallow(<TestClass foo={undefined} />).should.have.state('foo', 'default')
+      expect(renderTestClass({ foo: undefined }).getState()).toHaveProperty('foo', 'default')
     })
 
     it('uses the regular prop when a default is also defined', () => {
@@ -208,30 +231,28 @@ describe('extending AutoControlledComponent', () => {
 
       TestClass = createTestClass({ autoControlledProps, defaultProps, state: {} })
 
-      shallow(<TestClass foo='initial' />).should.have.state('foo', 'initial')
+      expect(renderTestClass({ foo: 'initial' }).getState()).toHaveProperty('foo', 'initial')
     })
 
     it('defaults "checked" to false if not present', () => {
       consoleUtil.disableOnce()
       TestClass.autoControlledProps.push('checked')
 
-      shallow(<TestClass />).should.have.state('checked', false)
+      expect(renderTestClass().getState()).toHaveProperty('checked', false)
     })
 
     it('defaults "value" to an empty string if not present', () => {
       consoleUtil.disableOnce()
       TestClass.autoControlledProps.push('value')
 
-      shallow(<TestClass />).should.have.state('value', '')
+      expect(renderTestClass().getState()).toHaveProperty('value', '')
     })
 
     it('defaults "value" to an empty array if "multiple"', () => {
       consoleUtil.disableOnce()
       TestClass.autoControlledProps.push('value')
 
-      shallow(<TestClass multiple />)
-        .should.have.state('value')
-        .to.eql([])
+      expect(renderTestClass({ multiple: true }).getState()).toHaveProperty('value', [])
     })
   })
 
@@ -244,18 +265,18 @@ describe('extending AutoControlledComponent', () => {
       const defaultProps = makeDefaultProps(props)
 
       TestClass = createTestClass({ autoControlledProps, state: {} })
-      const wrapper = shallow(<TestClass {...defaultProps} />)
+      const state = renderTestClass(defaultProps).getState()
 
-      _.each(props, (val, key) => wrapper.should.have.state(key, val))
+      _.each(props, (val, key) => expect(state).toHaveProperty(key, val))
     })
 
     it('are not applied to state for normal props', () => {
       const props = makeProps()
       const defaultProps = makeDefaultProps(props)
 
-      const wrapper = shallow(<TestClass {...defaultProps} />)
+      const state = renderTestClass(defaultProps).getState()
 
-      _.each(props, (val, key) => wrapper.should.not.have.state(key, val))
+      _.each(props, (val, key) => expect(state).not.toHaveProperty(key, val))
     })
 
     it('allows setState to work on non-default autoControlledProps', () => {
@@ -269,10 +290,10 @@ describe('extending AutoControlledComponent', () => {
       const randomValue = faker.hacker.phrase()
 
       TestClass = createTestClass({ autoControlledProps, state: {} })
-      const wrapper = shallow(<TestClass {...defaultProps} />)
+      const component = renderTestClass(defaultProps)
 
-      wrapper.setState({ [randomProp]: randomValue })
-      wrapper.should.have.state(randomProp, randomValue)
+      component.setState({ [randomProp]: randomValue })
+      expect(component.getState()).toHaveProperty(randomProp, randomValue)
     })
   })
 
@@ -287,11 +308,11 @@ describe('extending AutoControlledComponent', () => {
       const randomValue = faker.hacker.phrase()
 
       TestClass = createTestClass({ autoControlledProps, state: {} })
-      const wrapper = shallow(<TestClass {...props} />)
+      const component = renderTestClass(props)
 
-      wrapper.setProps({ [randomProp]: randomValue })
+      component.setProps({ [randomProp]: randomValue })
 
-      wrapper.should.have.state(randomProp, randomValue)
+      expect(component.getState()).toHaveProperty(randomProp, randomValue)
     })
 
     it('does not set state for props not in autoControlledProps', () => {
@@ -302,11 +323,11 @@ describe('extending AutoControlledComponent', () => {
       const randomValue = faker.hacker.phrase()
 
       TestClass = createTestClass({ autoControlledProps: [], state: {} })
-      const wrapper = shallow(<TestClass {...props} />)
+      const component = renderTestClass(props)
 
-      wrapper.setProps({ [randomProp]: randomValue })
+      component.setProps({ [randomProp]: randomValue })
 
-      wrapper.should.not.have.state(randomProp, randomValue)
+      expect(component.getState()).not.toHaveProperty(randomProp, randomValue)
     })
 
     it('does not set state for default props when changed', () => {
@@ -320,11 +341,11 @@ describe('extending AutoControlledComponent', () => {
       const randomValue = faker.hacker.phrase()
 
       TestClass = createTestClass({ autoControlledProps, state: {} })
-      const wrapper = shallow(<TestClass {...defaultProps} />)
+      const component = renderTestClass(defaultProps)
 
-      wrapper.setProps({ [randomDefaultProp]: randomValue })
+      component.setProps({ [randomDefaultProp]: randomValue })
 
-      wrapper.should.not.have.state(randomDefaultProp, randomValue)
+      expect(component.getState()).not.toHaveProperty(randomDefaultProp, randomValue)
     })
 
     it('does not return state to default props when setting props undefined', () => {
@@ -334,14 +355,14 @@ describe('extending AutoControlledComponent', () => {
       const defaultProps = { defaultFoo: 'default' }
 
       TestClass = createTestClass({ autoControlledProps, defaultProps, state: {} })
-      const wrapper = shallow(<TestClass foo='initial' />)
+      const component = renderTestClass({ foo: 'initial' })
 
       // default value
-      wrapper.should.have.state('foo', 'initial')
+      expect(component.getState()).toHaveProperty('foo', 'initial')
 
-      wrapper.setProps({ foo: undefined })
+      component.setProps({ foo: undefined })
 
-      wrapper.should.have.state('foo', 'initial')
+      expect(component.getState()).toHaveProperty('foo', 'initial')
     })
 
     it('does not set state for props passed as null by the parent', () => {
@@ -353,11 +374,11 @@ describe('extending AutoControlledComponent', () => {
       const randomProp = _.sample(autoControlledProps)
 
       TestClass = createTestClass({ autoControlledProps, state: {} })
-      const wrapper = shallow(<TestClass {...props} />)
+      const component = renderTestClass(props)
 
-      wrapper.setProps({ [randomProp]: null })
+      component.setProps({ [randomProp]: null })
 
-      wrapper.should.have.state(randomProp, null)
+      expect(component.getState()).toHaveProperty(randomProp, null)
     })
   })
 })

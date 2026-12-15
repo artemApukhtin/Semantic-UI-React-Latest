@@ -1,7 +1,8 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import FormDropdown from 'src/collections/Form/FormDropdown'
-import Dropdown from 'src/modules/Dropdown/Dropdown'
 import * as common from 'test/specs/commonTests'
 
 describe('FormDropdown', () => {
@@ -10,8 +11,12 @@ describe('FormDropdown', () => {
   common.forwardsRef(FormDropdown)
 
   it('renders a FormField with a Dropdown control', () => {
-    shallow(<FormDropdown />)
-      .find('FormField')
-      .should.have.prop('control', Dropdown)
+    const { container } = render(<FormDropdown />)
+    const field = container.firstElementChild
+
+    expect(field.tagName).toBe('DIV')
+    expect(field).toHaveClass('field')
+    expect(field.firstElementChild).toHaveClass('ui', 'dropdown')
+    expect(field.firstElementChild).not.toHaveClass('selection')
   })
 })

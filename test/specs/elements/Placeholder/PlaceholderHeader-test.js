@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import PlaceholderHeader from 'src/elements/Placeholder/PlaceholderHeader'
 import * as common from 'test/specs/commonTests'
 

@@ -1,7 +1,8 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import FormButton from 'src/collections/Form/FormButton'
-import Button from 'src/elements/Button/Button'
 import * as common from 'test/specs/commonTests'
 
 describe('FormButton', () => {
@@ -11,9 +12,13 @@ describe('FormButton', () => {
   common.labelImplementsHtmlForProp(FormButton)
 
   it('renders a FormField with a Button control', () => {
-    shallow(<FormButton />)
-      .find('FormField')
-      .should.have.prop('control', Button)
+    const { container } = render(<FormButton />)
+    const field = container.firstElementChild
+
+    expect(field.tagName).toBe('DIV')
+    expect(field).toHaveClass('field')
+    expect(field.firstElementChild.tagName).toBe('BUTTON')
+    expect(field.firstElementChild).toHaveClass('ui', 'button')
   })
 
   common.forwardsRef(FormButton, { tagName: 'button' })

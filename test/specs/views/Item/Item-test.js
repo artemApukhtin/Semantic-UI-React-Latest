@@ -1,5 +1,7 @@
+import { render } from '@testing-library/react'
 import faker from 'faker'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import Item from 'src/views/Item/Item'
 import ItemContent from 'src/views/Item/ItemContent'
@@ -38,37 +40,57 @@ describe('Item', () => {
 
   describe('content prop', () => {
     it('renders ItemContent component', () => {
-      shallow(<Item content={faker.hacker.phrase()} />).should.have.descendants('ItemContent')
+      const content = faker.hacker.phrase()
+      const { container } = render(<Item content={content} />)
+
+      expect(container.querySelector('.item > .content')).toHaveTextContent(content)
     })
   })
 
   describe('description prop', () => {
     it('renders ItemContent component', () => {
-      shallow(<Item description={faker.hacker.phrase()} />).should.have.descendants('ItemContent')
+      const description = faker.hacker.phrase()
+      const { container } = render(<Item description={description} />)
+
+      expect(container.querySelector('.item > .content > .description')).toHaveTextContent(
+        description,
+      )
     })
   })
 
   describe('extra prop', () => {
     it('renders ItemContent component', () => {
-      shallow(<Item extra={faker.hacker.phrase()} />).should.have.descendants('ItemContent')
+      const extra = faker.hacker.phrase()
+      const { container } = render(<Item extra={extra} />)
+
+      expect(container.querySelector('.item > .content > .extra')).toHaveTextContent(extra)
     })
   })
 
   describe('header prop', () => {
     it('renders ItemContent component', () => {
-      shallow(<Item header={faker.hacker.phrase()} />).should.have.descendants('ItemContent')
+      const header = faker.hacker.phrase()
+      const { container } = render(<Item header={header} />)
+
+      expect(container.querySelector('.item > .content > .header')).toHaveTextContent(header)
     })
   })
 
   describe('image prop', () => {
     it('renders ItemImage component', () => {
-      shallow(<Item image={faker.image.imageUrl()} />).should.have.descendants('ItemImage')
+      const src = faker.image.imageUrl()
+      const { container } = render(<Item image={src} />)
+
+      expect(container.querySelector('.item > .image > img')).toHaveAttribute('src', src)
     })
   })
 
   describe('meta prop', () => {
     it('renders ItemContent component', () => {
-      shallow(<Item meta={faker.hacker.phrase()} />).should.have.descendants('ItemContent')
+      const meta = faker.hacker.phrase()
+      const { container } = render(<Item meta={meta} />)
+
+      expect(container.querySelector('.item > .content > .meta')).toHaveTextContent(meta)
     })
   })
 })

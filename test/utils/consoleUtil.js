@@ -1,3 +1,5 @@
+import { afterEach } from 'vitest'
+
 const noop = () => undefined
 
 const original = { ...console }

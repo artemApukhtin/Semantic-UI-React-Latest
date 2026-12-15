@@ -1,4 +1,7 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
+
 import MessageItem from 'src/collections/Message/MessageItem'
 import * as common from 'test/specs/commonTests'
 
@@ -9,6 +12,10 @@ describe('MessageItem', () => {
   common.rendersChildren(MessageItem)
 
   it('renders an li tag', () => {
-    shallow(<MessageItem />).should.have.tagName('li')
+    const { container } = render(<MessageItem />, {
+      container: document.body.appendChild(document.createElement('ul')),
+    })
+
+    expect(container.firstElementChild.tagName).toBe('LI')
   })
 })

@@ -1,4 +1,6 @@
+import { fireEvent, render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import Embed from 'src/modules/Embed/Embed'
 import * as common from 'test/specs/commonTests'
@@ -6,10 +8,11 @@ import * as common from 'test/specs/commonTests'
 const assertIframeSrc = (props, srcPart) => {
   const { id = 'default-test-id', source = 'youtube', ...rest } = props
 
-  shallow(<Embed active id={id} source={source} {...rest} />)
-    .find('iframe')
-    .should.have.attr('src')
-    .which.contains(srcPart)
+  const { container } = render(<Embed active id={id} source={source} {...rest} />)
+  const iframe = container.querySelector('iframe')
+
+  expect(iframe).toHaveAttribute('src')
+  expect(iframe.getAttribute('src')).toContain(srcPart)
 }
 
 describe('Embed', () => {
@@ -47,21 +50,25 @@ describe('Embed', () => {
 
   describe('active', () => {
     it('defaults to false', () => {
-      mount(<Embed />).should.have.not.className('active')
+      const { container } = render(<Embed />)
+
+      expect(container.firstElementChild).not.toHaveClass('active')
     })
 
     it('applies className', () => {
-      mount(<Embed active />).should.have.className('active')
+      const { container } = render(<Embed active />)
+
+      expect(container.firstElementChild).toHaveClass('active')
     })
 
     it('renders nothing when false', () => {
-      const wrapper = mount(
+      const { container } = render(
         <Embed>
           <p id='foo' />
         </Embed>,
       )
 
-      wrapper.should.not.have.descendants('#foo')
+      expect(container.querySelector('#foo')).not.toBeInTheDocument()
     })
   })
 
@@ -93,8 +100,11 @@ describe('Embed', () => {
 
   describe('defaultActive', () => {
     it('sets the initial active state', () => {
-      mount(<Embed defaultActive />).should.have.className('active')
-      mount(<Embed defaultActive={false} />).should.have.not.className('active')
+      const { container: activeContainer } = render(<Embed defaultActive />)
+      const { container: inactiveContainer } = render(<Embed defaultActive={false} />)
+
+      expect(activeContainer.firstElementChild).toHaveClass('active')
+      expect(inactiveContainer.firstElementChild).not.toHaveClass('active')
     })
   })
 
@@ -107,31 +117,35 @@ describe('Embed', () => {
 
   describe('placeholder', () => {
     it('omitted by default', () => {
-      shallow(<Embed />)
-        .find('img.placeholder')
-        .should.have.length(0)
+      const { container } = render(<Embed />)
+
+      expect(container.querySelectorAll('img.placeholder')).toHaveLength(0)
     })
 
     it('renders img when defined', () => {
       const url = '/images/wireframe/image.png'
+      const { container } = render(<Embed placeholder={url} />)
+      const img = container.querySelector('img.placeholder')
 
-      shallow(<Embed placeholder={url} />).should.contain(<img className='placeholder' src={url} />)
+      expect(img).toBeInTheDocument()
+      expect(img).toHaveAttribute('class', 'placeholder')
+      expect(img).toHaveAttribute('src', url)
     })
   })
 
   describe('onClick', () => {
     it('sets to active state', () => {
-      const wrapper = mount(<Embed />)
+      const { container } = render(<Embed />)
 
-      wrapper.simulate('click')
-      wrapper.should.have.className('active')
+      fireEvent.click(container.firstElementChild)
+      expect(container.firstElementChild).toHaveClass('active')
     })
 
     it('skips state update if active', () => {
-      const wrapper = mount(<Embed active />)
+      const { container } = render(<Embed active />)
 
-      wrapper.simulate('click')
-      wrapper.should.have.className('active')
+      fireEvent.click(container.firstElementChild)
+      expect(container.firstElementChild).toHaveClass('active')
     })
   })
 
@@ -152,10 +166,12 @@ describe('Embed', () => {
       const sources = ['youtube', 'vimeo']
 
       sources.forEach((source) => {
-        shallow(<Embed active id='foo' source={source} />)
-          .find('iframe')
-          .should.have.attr('title')
-          .which.equals(`Embedded content from ${source}.`)
+        const { container } = render(<Embed active id='foo' source={source} />)
+
+        expect(container.querySelector('iframe')).toHaveAttribute(
+          'title',
+          `Embedded content from ${source}.`,
+        )
       })
     })
   })
@@ -163,10 +179,9 @@ describe('Embed', () => {
   describe('url', () => {
     it('passes url to iframe', () => {
       const url = 'https://example.com'
+      const { container } = render(<Embed active url={url} />)
 
-      shallow(<Embed active url={url} />)
-        .find('iframe')
-        .should.have.attr('src', url)
+      expect(container.querySelector('iframe')).toHaveAttribute('src', url)
     })
   })
 })

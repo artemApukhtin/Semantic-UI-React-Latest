@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import GridColumn from 'src/collections/Grid/GridColumn'
 import { SUI } from 'src/lib'
 import * as common from 'test/specs/commonTests'

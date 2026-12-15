@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import ModalHeader from 'src/modules/Modal/ModalHeader'
 import * as common from 'test/specs/commonTests'
 

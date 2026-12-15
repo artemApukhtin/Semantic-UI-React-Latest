@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import * as common from 'test/specs/commonTests'
 import TableCell from 'src/collections/Table/TableCell'
@@ -32,6 +34,10 @@ describe('TableCell', () => {
   common.propKeyOnlyToClassName(TableCell, 'warning')
 
   it('renders as a td by default', () => {
-    shallow(<TableCell />).should.have.tagName('td')
+    const { container } = render(<TableCell />, {
+      container: document.body.appendChild(document.createElement('tr')),
+    })
+
+    expect(container.firstElementChild.tagName).toBe('TD')
   })
 })

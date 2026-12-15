@@ -1,6 +1,8 @@
+import { render } from '@testing-library/react'
 import faker from 'faker'
 import _ from 'lodash'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import { SUI } from 'src/lib'
 import CardGroup from 'src/views/Card/CardGroup'
@@ -30,10 +32,12 @@ describe('CardGroup', () => {
     it('with `items` prop', () => {
       const items = [{ header: firstText }, { header: secondText }]
 
-      const wrapper = mount(<CardGroup items={items} />).find('Card')
+      const { container } = render(<CardGroup items={items} />)
+      const cards = container.querySelectorAll('.ui.cards > .card')
 
-      wrapper.first().find('CardHeader').should.contain.text(firstText)
-      wrapper.last().find('CardHeader').should.contain.text(secondText)
+      expect(cards).toHaveLength(2)
+      expect(cards[0].querySelector('.header')).toHaveTextContent(firstText)
+      expect(cards[1].querySelector('.header')).toHaveTextContent(secondText)
     })
   })
 })

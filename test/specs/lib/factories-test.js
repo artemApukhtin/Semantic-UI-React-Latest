@@ -1,8 +1,10 @@
+import { render } from '@testing-library/react'
 import _ from 'lodash'
 import React, { isValidElement } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createShorthand, createShorthandFactory } from 'src/lib'
-import { consoleUtil, sandbox } from 'test/utils'
+import { consoleUtil } from 'test/utils'
 
 // ----------------------------------------
 // Utils
@@ -31,19 +33,19 @@ const getShorthand = ({
 
 const itReturnsNull = (value) => {
   it('returns null', () => {
-    expect(getShorthand({ value })).to.equal(null)
+    expect(getShorthand({ value })).toBe(null)
   })
 }
 
 const itReturnsNullGivenDefaultProps = (value) => {
   it('returns null given defaultProps object', () => {
-    expect(getShorthand({ value, defaultProps: { 'data-foo': 'foo' } })).to.equal(null)
+    expect(getShorthand({ value, defaultProps: { 'data-foo': 'foo' } })).toBe(null)
   })
 }
 
 const itReturnsAValidElement = (value) => {
   it('returns a valid element', () => {
-    expect(isValidElement(getShorthand({ value }))).to.equal(true)
+    expect(isValidElement(getShorthand({ value }))).toBe(true)
   })
 }
 
@@ -51,17 +53,19 @@ const itAppliesDefaultProps = (value) => {
   it('applies defaultProps', () => {
     const defaultProps = { some: 'defaults' }
 
-    shallow(getShorthand({ value, defaultProps })).props().should.deep.equal(defaultProps)
+    expect(getShorthand({ value, defaultProps }).props).toStrictEqual(defaultProps)
   })
 }
 
 const itDoesNotIncludePropsFromMapValueToProps = (value) => {
   it('does not include props from mapValueToProps', () => {
     const props = { 'data-foo': 'foo' }
-    const wrapper = shallow(getShorthand({ value, mapValueToProps: () => props }))
+    const element = getShorthand({ value, mapValueToProps: () => props })
+    const { container } = render(element)
 
     _.each(props, (val, key) => {
-      wrapper.should.not.have.prop(key, val)
+      expect(element.props).not.toHaveProperty(key, val)
+      expect(container.firstElementChild).not.toHaveAttribute(key, val)
     })
   })
 }
@@ -71,23 +75,23 @@ const itMergesClassNames = (classNameSource, extraClassName, shorthandConfig) =>
     const defaultProps = { className: 'default' }
     const overrideProps = { className: 'override' }
 
-    shallow(
-      getShorthand({ defaultProps, overrideProps, ...shorthandConfig }),
-    ).should.have.same.className(`default override ${extraClassName}`)
+    const { container } = render(getShorthand({ defaultProps, overrideProps, ...shorthandConfig }))
+
+    expect(container.firstElementChild).toHaveClass(`default override ${extraClassName}`, {
+      exact: true,
+    })
   })
 }
 
 const itAppliesProps = (propsSource, expectedProps, shorthandConfig) => {
   it(`applies props from the ${propsSource} props`, () => {
-    shallow(getShorthand(shorthandConfig)).props().should.deep.equal(expectedProps)
+    expect(getShorthand(shorthandConfig).props).toStrictEqual(expectedProps)
   })
 }
 
 const itOverridesDefaultProps = (propsSource, defaultProps, expectedProps, shorthandConfig) => {
   it(`overrides defaultProps with ${propsSource} props`, () => {
-    shallow(getShorthand({ defaultProps, ...shorthandConfig }))
-      .props()
-      .should.deep.equal(expectedProps)
+    expect(getShorthand({ defaultProps, ...shorthandConfig }).props).toStrictEqual(expectedProps)
   })
 }
 
@@ -96,9 +100,7 @@ const itOverridesDefaultPropsWithFalseyProps = (propsSource, shorthandConfig) =>
     const defaultProps = { undef: '-', nil: '-', zero: '-', empty: '-' }
     const expectedProps = { undef: undefined, nil: null, zero: 0, empty: '' }
 
-    shallow(getShorthand({ defaultProps, ...shorthandConfig }))
-      .props()
-      .should.deep.equal(expectedProps)
+    expect(getShorthand({ defaultProps, ...shorthandConfig }).props).toStrictEqual(expectedProps)
   })
 }
 
@@ -109,7 +111,7 @@ const itOverridesDefaultPropsWithFalseyProps = (propsSource, shorthandConfig) =>
 describe('factories', () => {
   describe('createShorthandFactory', () => {
     it('is a function', () => {
-      createShorthandFactory.should.be.a('function')
+      expect(createShorthandFactory).toBeTypeOf('function')
     })
 
     it('does not throw if passed a function Component', () => {
@@ -119,13 +121,13 @@ describe('factories', () => {
           () => ({}),
         )
 
-      expect(goodUsage).not.to.throw()
+      expect(goodUsage).not.toThrow()
     })
 
     it('does not throw if passed a string Component', () => {
       const goodUsage = () => createShorthandFactory('div', () => ({}))
 
-      expect(goodUsage).not.to.throw()
+      expect(goodUsage).not.toThrow()
     })
 
     it('throw if passed Component that is not a string nor function', () => {
@@ -134,14 +136,14 @@ describe('factories', () => {
       _.each(badComponents, (badComponent) => {
         const badUsage = () => createShorthandFactory(badComponent, () => ({}))
 
-        expect(badUsage).to.throw()
+        expect(badUsage).toThrow()
       })
     })
   })
 
   describe('createShorthand', () => {
     it('is a function', () => {
-      createShorthand.should.be.a('function')
+      expect(createShorthand).toBeTypeOf('function')
     })
 
     it('does not throw if passed a function Component', () => {
@@ -151,13 +153,13 @@ describe('factories', () => {
           () => ({}),
         )
 
-      expect(goodUsage).not.to.throw()
+      expect(goodUsage).not.toThrow()
     })
 
     it('does not throw if passed a string Component', () => {
       const goodUsage = () => createShorthand('div', () => ({}))
 
-      expect(goodUsage).not.to.throw()
+      expect(goodUsage).not.toThrow()
     })
 
     it('throw if passed Component that is not a string nor function', () => {
@@ -166,16 +168,18 @@ describe('factories', () => {
       _.each(badComponents, (badComponent) => {
         const badUsage = () => createShorthand(badComponent, () => ({}))
 
-        expect(badUsage).to.throw()
+        expect(badUsage).toThrow()
       })
     })
 
     describe('defaultProps', () => {
       it('can be an object', () => {
         const defaultProps = { 'data-some': 'defaults' }
-        shallow(getShorthand({ value: 'foo', defaultProps }))
-          .props()
-          .should.deep.equal(defaultProps)
+        const element = getShorthand({ value: 'foo', defaultProps })
+        const { container } = render(element)
+
+        expect(element.props).toStrictEqual(defaultProps)
+        expect(container.firstElementChild).toHaveAttribute('data-some', 'defaults')
       })
     })
 
@@ -184,114 +188,114 @@ describe('factories', () => {
         // silence React "`key` is not a prop" warning due to accessing props.key
         consoleUtil.disableOnce()
 
-        getShorthand({ value: { key: 123 } }).props.should.have.property('key')
+        expect(getShorthand({ value: { key: 123 } }).props).toHaveProperty('key')
       })
 
       describe('on an element', () => {
         it('works with a string', () => {
-          getShorthand({ value: <div key='foo' /> }).should.have.property('key', 'foo')
+          expect(getShorthand({ value: <div key='foo' /> })).toHaveProperty('key', 'foo')
         })
 
         it('works with a number', () => {
-          getShorthand({ value: <div key={123} /> }).should.have.property('key', '123')
+          expect(getShorthand({ value: <div key={123} /> })).toHaveProperty('key', '123')
         })
 
         it('works with falsy values', () => {
-          getShorthand({ value: <div key={null} /> }).should.have.property('key', 'null')
+          expect(getShorthand({ value: <div key={null} /> })).toHaveProperty('key', 'null')
 
-          getShorthand({ value: <div key={0} /> }).should.have.property('key', '0')
+          expect(getShorthand({ value: <div key={0} /> })).toHaveProperty('key', '0')
 
-          getShorthand({ value: <div key='' /> }).should.have.property('key', '')
+          expect(getShorthand({ value: <div key='' /> })).toHaveProperty('key', '')
         })
       })
 
       describe('on an object', () => {
         it('works with a string', () => {
-          getShorthand({ value: { key: 'foo' } }).should.have.property('key', 'foo')
+          expect(getShorthand({ value: { key: 'foo' } })).toHaveProperty('key', 'foo')
         })
 
         it('works with a number', () => {
-          getShorthand({ value: { key: 123 } }).should.have.property('key', '123')
+          expect(getShorthand({ value: { key: 123 } })).toHaveProperty('key', '123')
         })
 
         it('works with falsy values', () => {
-          getShorthand({ value: { key: null } }).should.have.property('key', 'null')
+          expect(getShorthand({ value: { key: null } })).toHaveProperty('key', 'null')
 
-          getShorthand({ value: { key: 0 } }).should.have.property('key', '0')
+          expect(getShorthand({ value: { key: 0 } })).toHaveProperty('key', '0')
 
-          getShorthand({ value: { key: '' } }).should.have.property('key', '')
+          expect(getShorthand({ value: { key: '' } })).toHaveProperty('key', '')
         })
       })
 
       describe('when value is a string', () => {
         it('is generated from the value', () => {
-          getShorthand({ value: 'foo' }).should.have.property('key', 'foo')
+          expect(getShorthand({ value: 'foo' })).toHaveProperty('key', 'foo')
         })
 
         it('is not generated if autoGenerateKey is false', () => {
-          getShorthand({ value: 'foo', autoGenerateKey: false }).should.have.property('key', null)
+          expect(getShorthand({ value: 'foo', autoGenerateKey: false })).toHaveProperty('key', null)
         })
       })
 
       describe('when value is a number', () => {
         it('is generated from the value', () => {
-          getShorthand({ value: 123 }).should.have.property('key', '123')
+          expect(getShorthand({ value: 123 })).toHaveProperty('key', '123')
         })
 
         it('is not generated if autoGenerateKey is false', () => {
-          getShorthand({ value: 123, autoGenerateKey: false }).should.have.property('key', null)
+          expect(getShorthand({ value: 123, autoGenerateKey: false })).toHaveProperty('key', null)
         })
       })
     })
 
     describe('childKey', () => {
       it('is consumed', () => {
-        getShorthand({ value: { childKey: 123 } }).props.should.not.have.property('childKey')
+        expect(getShorthand({ value: { childKey: 123 } }).props).not.toHaveProperty('childKey')
       })
 
       it('is called with the final `props` if it is a function', () => {
-        const props = { foo: 'bar', childKey: sandbox.spy(({ foo }) => foo) }
+        const props = { foo: 'bar', childKey: vi.fn(({ foo }) => foo) }
         const element = getShorthand({ value: props })
 
-        props.childKey.should.have.been.calledOnce()
-        props.childKey.should.have.been.calledWithExactly({ foo: 'bar', key: 'bar' })
+        expect(props.childKey).toHaveBeenCalledTimes(1)
+        expect(props.childKey).toHaveBeenCalledWith({ foo: 'bar', key: 'bar' })
 
-        element.key.should.equal('bar')
+        expect(element.key).toBe('bar')
       })
 
       describe('on an element', () => {
         it('works with a string', () => {
-          getShorthand({ value: <div childKey='foo' /> }).should.have.property('key', 'foo')
+          expect(getShorthand({ value: <div childKey='foo' /> })).toHaveProperty('key', 'foo')
         })
 
         it('works with a number', () => {
-          getShorthand({ value: <div childKey={123} /> }).should.have.property('key', '123')
+          expect(getShorthand({ value: <div childKey={123} /> })).toHaveProperty('key', '123')
         })
 
         it('works with falsy values', () => {
-          getShorthand({ value: <div childKey={null} /> }).should.have.property('key', null)
+          expect(getShorthand({ value: <div childKey={null} /> })).toHaveProperty('key', null)
 
-          getShorthand({ value: <div childKey={0} /> }).should.have.property('key', '0')
+          expect(getShorthand({ value: <div childKey={0} /> })).toHaveProperty('key', '0')
 
-          getShorthand({ value: <div childKey='' /> }).should.have.property('key', '')
+          expect(getShorthand({ value: <div childKey='' /> })).toHaveProperty('key', '')
         })
       })
 
       describe('on an object', () => {
         it('works with a string', () => {
-          getShorthand({ value: { childKey: 'foo' } }).should.have.property('key', 'foo')
+          expect(getShorthand({ value: { childKey: 'foo' } })).toHaveProperty('key', 'foo')
         })
 
         it('works with a number', () => {
-          getShorthand({ value: { childKey: 123 } }).should.have.property('key', '123')
+          expect(getShorthand({ value: { childKey: 123 } })).toHaveProperty('key', '123')
         })
 
         it('works with falsy values', () => {
-          getShorthand({ value: { childKey: null } }).should.have.property('key', null)
+          expect(getShorthand({ value: { childKey: null } })).toHaveProperty('key', null)
 
-          getShorthand({ value: { childKey: 0 } }).should.have.property('key', '0')
+          expect(getShorthand({ value: { childKey: 0 } })).toHaveProperty('key', '0')
 
-          getShorthand({ value: { childKey: '' } }).should.have.property('key', '')
+          expect(getShorthand({ value: { childKey: '' } })).toHaveProperty('key', '')
         })
       })
     })
@@ -299,47 +303,49 @@ describe('factories', () => {
     describe('overrideProps', () => {
       it('can be an object', () => {
         const overrideProps = { 'data-some': 'overrides' }
+        const element = getShorthand({ value: 'foo', overrideProps })
+        const { container } = render(element)
 
-        shallow(getShorthand({ value: 'foo', overrideProps }))
-          .props()
-          .should.deep.equal(overrideProps)
+        expect(element.props).toStrictEqual(overrideProps)
+        expect(container.firstElementChild).toHaveAttribute('data-some', 'overrides')
       })
 
       it('can be a function that returns defaultProps', () => {
         const overrideProps = () => ({ 'data-some': 'overrides' })
+        const element = getShorthand({ value: 'foo', overrideProps })
+        const { container } = render(element)
 
-        shallow(getShorthand({ value: 'foo', overrideProps }))
-          .props()
-          .should.deep.equal(overrideProps())
+        expect(element.props).toStrictEqual(overrideProps())
+        expect(container.firstElementChild).toHaveAttribute('data-some', 'overrides')
       })
 
       it("is called with the user's element's and default props", () => {
         const defaultProps = { 'data-some': 'defaults' }
-        const overrideProps = sandbox.spy(() => ({}))
+        const overrideProps = vi.fn(() => ({}))
         const userProps = { 'data-user': 'props' }
         const value = <div {...userProps} />
 
-        shallow(getShorthand({ defaultProps, overrideProps, value }))
-        overrideProps.should.have.been.calledWith({ ...defaultProps, ...userProps })
+        render(getShorthand({ defaultProps, overrideProps, value }))
+        expect(overrideProps).toHaveBeenCalledWith({ ...defaultProps, ...userProps })
       })
 
       it("is called with the user's props object", () => {
         const defaultProps = { 'data-some': 'defaults' }
-        const overrideProps = sandbox.spy(() => ({}))
+        const overrideProps = vi.fn(() => ({}))
         const userProps = { 'data-user': 'props' }
 
-        shallow(getShorthand({ defaultProps, overrideProps, value: userProps }))
-        overrideProps.should.have.been.calledWith({ ...defaultProps, ...userProps })
+        render(getShorthand({ defaultProps, overrideProps, value: userProps }))
+        expect(overrideProps).toHaveBeenCalledWith({ ...defaultProps, ...userProps })
       })
 
       it('is called with the result of mapValueToProps', () => {
         const defaultProps = { 'data-some': 'defaults' }
-        const overrideProps = sandbox.spy(() => ({}))
+        const overrideProps = vi.fn(() => ({}))
         const value = 'foo'
         const mapValueToProps = (val) => ({ 'data-mapped': val })
 
-        shallow(getShorthand({ defaultProps, mapValueToProps, overrideProps, value }))
-        overrideProps.should.have.been.calledWith({ ...defaultProps, ...mapValueToProps(value) })
+        render(getShorthand({ defaultProps, mapValueToProps, overrideProps, value }))
+        expect(overrideProps).toHaveBeenCalledWith({ ...defaultProps, ...mapValueToProps(value) })
       })
     })
 
@@ -436,33 +442,33 @@ describe('factories', () => {
 
       describe('children', () => {
         it('is called once', () => {
-          const children = sandbox.spy()
+          const children = vi.fn()
 
           getShorthand({ value: { children } })
-          children.should.have.been.calledOnce()
+          expect(children).toHaveBeenCalledTimes(1)
         })
 
         it('is called with Component, props, children', () => {
-          const children = sandbox.spy(() => <div />)
+          const children = vi.fn(() => <div />)
 
           getShorthand({ Component: 'p', value: { children } })
-          children.should.have.been.calledWithExactly('p', { children: undefined })
+          expect(children).toHaveBeenCalledWith('p', { children: undefined })
         })
 
         it('receives defaultProps in its props argument', () => {
-          const children = sandbox.spy(() => <div />)
+          const children = vi.fn(() => <div />)
           const defaultProps = { defaults: true }
 
           getShorthand({ Component: 'p', defaultProps, value: { children } })
-          children.should.have.been.calledWithExactly('p', { ...defaultProps, children: undefined })
+          expect(children).toHaveBeenCalledWith('p', { ...defaultProps, children: undefined })
         })
 
         it('receives overrideProps in its props argument', () => {
-          const children = sandbox.spy(() => <div />)
+          const children = vi.fn(() => <div />)
           const overrideProps = { overrides: true }
 
           getShorthand({ Component: 'p', overrideProps, value: { children } })
-          children.should.have.been.calledWithExactly('p', {
+          expect(children).toHaveBeenCalledWith('p', {
             ...overrideProps,
             children: undefined,
           })
@@ -480,33 +486,33 @@ describe('factories', () => {
       itDoesNotIncludePropsFromMapValueToProps(() => <div />)
 
       it('is called once', () => {
-        const spy = sandbox.spy()
+        const spy = vi.fn()
 
         getShorthand({ value: spy })
-        spy.should.have.been.calledOnce()
+        expect(spy).toHaveBeenCalledTimes(1)
       })
 
       it('is called with Component, props, children', () => {
-        const value = sandbox.spy(() => <div />)
+        const value = vi.fn(() => <div />)
 
         getShorthand({ Component: 'p', value })
-        value.should.have.been.calledWithExactly('p', {}, undefined)
+        expect(value).toHaveBeenCalledWith('p', {}, undefined)
       })
 
       it('receives defaultProps in its props argument', () => {
-        const value = sandbox.spy(() => <div />)
+        const value = vi.fn(() => <div />)
         const defaultProps = { defaults: true }
 
         getShorthand({ Component: 'p', defaultProps, value })
-        value.should.have.been.calledWithExactly('p', defaultProps, undefined)
+        expect(value).toHaveBeenCalledWith('p', defaultProps, undefined)
       })
 
       it('receives overrideProps in its props argument', () => {
-        const value = sandbox.spy(() => <div />)
+        const value = vi.fn(() => <div />)
         const overrideProps = { overrides: true }
 
         getShorthand({ Component: 'p', overrideProps, value })
-        value.should.have.been.calledWithExactly('p', overrideProps, undefined)
+        expect(value).toHaveBeenCalledWith('p', overrideProps, undefined)
       })
     })
 
@@ -549,36 +555,52 @@ describe('factories', () => {
         const userProps = { style: { bottom: 5 } }
         const overrideProps = { style: { right: 5 } }
 
-        shallow(getShorthand({ defaultProps, overrideProps, value: userProps }))
-          .should.have.prop('style')
-          .deep.equal({ left: 5, bottom: 5, right: 5 })
+        const element = getShorthand({ defaultProps, overrideProps, value: userProps })
+        const { container } = render(element)
+
+        expect(element.props.style).toEqual({ left: 5, bottom: 5, right: 5 })
+        expect(container.firstElementChild.style).toHaveLength(3)
+        expect(container.firstElementChild).toHaveStyle({
+          left: '5px',
+          bottom: '5px',
+          right: '5px',
+        })
       })
 
       it('merges style prop and handles override by userProps', () => {
         const defaultProps = { style: { left: 10, bottom: 5 } }
         const userProps = { style: { bottom: 10 } }
 
-        shallow(getShorthand({ defaultProps, value: userProps }))
-          .should.have.prop('style')
-          .deep.equal({ left: 10, bottom: 10 })
+        const element = getShorthand({ defaultProps, value: userProps })
+        const { container } = render(element)
+
+        expect(element.props.style).toEqual({ left: 10, bottom: 10 })
+        expect(container.firstElementChild.style).toHaveLength(2)
+        expect(container.firstElementChild).toHaveStyle({ left: '10px', bottom: '10px' })
       })
 
       it('merges style prop and handles override by overrideProps', () => {
         const userProps = { style: { bottom: 10, right: 5 } }
         const overrideProps = { style: { right: 10 } }
 
-        shallow(getShorthand({ overrideProps, value: userProps }))
-          .should.have.prop('style')
-          .deep.equal({ bottom: 10, right: 10 })
+        const element = getShorthand({ overrideProps, value: userProps })
+        const { container } = render(element)
+
+        expect(element.props.style).toEqual({ bottom: 10, right: 10 })
+        expect(container.firstElementChild.style).toHaveLength(2)
+        expect(container.firstElementChild).toHaveStyle({ bottom: '10px', right: '10px' })
       })
 
       it('merges style prop from defaultProps and overrideProps', () => {
         const defaultProps = { style: { left: 10, bottom: 5 } }
         const overrideProps = { style: { bottom: 10 } }
 
-        shallow(getShorthand({ defaultProps, overrideProps, value: 'foo' }))
-          .should.have.prop('style')
-          .deep.equal({ left: 10, bottom: 10 })
+        const element = getShorthand({ defaultProps, overrideProps, value: 'foo' })
+        const { container } = render(element)
+
+        expect(element.props.style).toEqual({ left: 10, bottom: 10 })
+        expect(container.firstElementChild.style).toHaveLength(2)
+        expect(container.firstElementChild).toHaveStyle({ left: '10px', bottom: '10px' })
       })
     })
   })

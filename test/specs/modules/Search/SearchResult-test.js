@@ -1,8 +1,9 @@
+import { fireEvent, render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import SearchResult from 'src/modules/Search/SearchResult'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
 
 const requiredProps = { title: '' }
 
@@ -13,11 +14,16 @@ describe('SearchResult', () => {
 
   describe('onClick', () => {
     it('is called with (e, data) when clicked', () => {
-      const onClick = sandbox.spy()
-      mount(<SearchResult onClick={onClick} {...requiredProps} />).simulate('click')
+      const onClick = vi.fn()
+      const { container } = render(<SearchResult onClick={onClick} {...requiredProps} />)
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch({ type: 'click' }, requiredProps)
+      fireEvent.click(container.firstElementChild)
+
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining(requiredProps),
+      )
     })
   })
 })

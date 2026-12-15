@@ -1,8 +1,9 @@
+import { fireEvent, render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import ModalActions from 'src/modules/Modal/ModalActions'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
 
 describe('ModalActions', () => {
   common.isConformant(ModalActions)
@@ -16,48 +17,58 @@ describe('ModalActions', () => {
     { key: 'cancel', content: 'Cancel', 'data-foo': 'something' },
     { key: 'ok', content: 'OK', 'data-foo': 'something' },
   ]
+  const getButtons = (container) => container.querySelectorAll('.ui.button')
 
   describe('actions', () => {
-    const buttons = mount(<ModalActions actions={actions} />).find('Button')
-
     it('renders children', () => {
-      buttons.at(0).should.have.prop('content', 'Cancel')
-      buttons.at(1).should.have.prop('content', 'OK')
+      const { container } = render(<ModalActions actions={actions} />)
+      const buttons = getButtons(container)
+
+      expect(buttons).toHaveLength(2)
+      expect(buttons[0]).toHaveTextContent('Cancel')
+      expect(buttons[1]).toHaveTextContent('OK')
     })
 
     it('passes arbitrary props', () => {
-      buttons.everyWhere((action) => action.should.have.prop('data-foo', 'something'))
+      const { container } = render(<ModalActions actions={actions} />)
+      const buttons = getButtons(container)
+
+      expect(buttons).toHaveLength(2)
+      buttons.forEach((button) => expect(button).toHaveAttribute('data-foo', 'something'))
     })
   })
 
   describe('onActionClick', () => {
     it('can be omitted', () => {
-      const click = () =>
-        mount(<ModalActions actions={actions} />)
-          .find('Button')
-          .first()
-          .simulate('click')
+      const { container } = render(<ModalActions actions={actions} />)
+      const click = () => fireEvent.click(getButtons(container)[0])
 
-      expect(click).to.not.throw()
+      expect(click).not.toThrow()
     })
 
     it('is called with (e, actionProps) when clicked', () => {
-      const event = { target: null }
-      const onActionClick = sandbox.spy()
-      const onButtonClick = sandbox.spy()
+      const onActionClick = vi.fn()
+      const onButtonClick = vi.fn()
 
       const action = { key: 'users', content: 'Disable', onClick: onButtonClick }
       const matchProps = { content: 'Disable' }
 
-      mount(<ModalActions actions={[...actions, action]} onActionClick={onActionClick} />)
-        .find('Button')
-        .last()
-        .simulate('click', event)
+      const { container } = render(
+        <ModalActions actions={[...actions, action]} onActionClick={onActionClick} />,
+      )
+      const buttons = getButtons(container)
+      fireEvent.click(buttons[buttons.length - 1])
 
-      onActionClick.should.have.been.calledOnce()
-      onActionClick.should.have.been.calledWithMatch(event, matchProps)
-      onButtonClick.should.have.been.calledOnce()
-      onButtonClick.should.have.been.calledWithMatch(event, matchProps)
+      expect(onActionClick).toHaveBeenCalledTimes(1)
+      expect(onActionClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining(matchProps),
+      )
+      expect(onButtonClick).toHaveBeenCalledTimes(1)
+      expect(onButtonClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining(matchProps),
+      )
     })
   })
 })

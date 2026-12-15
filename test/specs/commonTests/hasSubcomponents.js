@@ -1,4 +1,5 @@
 import _ from 'lodash'
+import { expect, it } from 'vitest'
 
 /**
  * Assert a component exposes other components as (static properties).
@@ -10,7 +11,7 @@ export default (Component, subcomponents) => {
 
   _.each(subcomponents, (subcomponent) => {
     it(`has sub component ${_.get(subcomponent, 'prototype.constructor.name')}`, () => {
-      staticValues.should.contain(subcomponent)
+      expect(staticValues).toContain(subcomponent)
     })
   })
 }

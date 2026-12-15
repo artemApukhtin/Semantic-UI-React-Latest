@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import * as common from 'test/specs/commonTests'
 import TableHeader from 'src/collections/Table/TableHeader'
@@ -13,6 +15,10 @@ describe('TableHeader', () => {
   })
 
   it('renders as a thead by default', () => {
-    shallow(<TableHeader />).should.have.tagName('thead')
+    const { container } = render(<TableHeader />, {
+      container: document.body.appendChild(document.createElement('table')),
+    })
+
+    expect(container.firstElementChild.tagName).toBe('THEAD')
   })
 })

@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import ListList from 'src/elements/List/ListList'
 import * as common from 'test/specs/commonTests'
@@ -10,11 +12,15 @@ describe('ListList', () => {
 
   describe('list', () => {
     it('omitted when rendered as `ol`', () => {
-      shallow(<ListList as='ol' />).should.not.have.className('list')
+      const { container } = render(<ListList as='ol' />)
+
+      expect(container.firstElementChild).not.toHaveClass('list')
     })
 
     it('omitted when rendered as `ul`', () => {
-      shallow(<ListList as='ul' />).should.not.have.className('list')
+      const { container } = render(<ListList as='ul' />)
+
+      expect(container.firstElementChild).not.toHaveClass('list')
     })
   })
 })

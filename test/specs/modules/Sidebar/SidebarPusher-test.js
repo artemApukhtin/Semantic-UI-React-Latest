@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import SidebarPusher from 'src/modules/Sidebar/SidebarPusher'
 import * as common from 'test/specs/commonTests'
 

@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import ItemMeta from 'src/views/Item/ItemMeta'
 import * as common from 'test/specs/commonTests'
 

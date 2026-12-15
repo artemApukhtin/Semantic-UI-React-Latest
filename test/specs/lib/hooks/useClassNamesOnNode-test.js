@@ -1,5 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
-import { act } from 'react-dom/test-utils'
+import { describe, expect, it } from 'vitest'
 
 import useClassNamesOnNode from 'src/lib/hooks/useClassNamesOnNode'
 
@@ -12,53 +13,51 @@ describe('useClassNamesOnNode', () => {
   describe('node', () => {
     it('will add className to specified node', () => {
       const node = document.createElement('div')
-      mount(<TestComponent className='foo' node={node} />)
+      render(<TestComponent className='foo' node={node} />)
 
-      node.classList.contains('foo').should.be.equal(true)
+      expect(node).toHaveClass('foo')
     })
 
     it('will update className on specified node', () => {
       const node = document.createElement('div')
-      const wrapper = mount(<TestComponent className='foo' node={node} />)
+      const { rerender } = render(<TestComponent className='foo' node={node} />)
 
-      wrapper.setProps({ className: 'bar' })
-      node.classList.contains('foo').should.be.equal(false)
-      node.classList.contains('bar').should.be.equal(true)
+      rerender(<TestComponent className='bar' node={node} />)
+      expect(node).not.toHaveClass('foo')
+      expect(node).toHaveClass('bar')
     })
 
     it('will add multiple classNames', () => {
       const node = document.createElement('div')
 
-      mount(
+      render(
         <>
           <TestComponent className='foo' node={node} />
           <TestComponent className='bar baz' node={node} />
         </>,
       )
 
-      node.classList.contains('bar').should.be.equal(true)
-      node.classList.contains('bar').should.be.equal(true)
-      node.classList.contains('baz').should.be.equal(true)
+      expect(node).toHaveClass('foo')
+      expect(node).toHaveClass('bar')
+      expect(node).toHaveClass('baz')
     })
 
     it('will remove className on specified node', () => {
       const node = document.createElement('div')
-      const wrapper = mount(<TestComponent className='foo' node={node} />)
+      const { unmount } = render(<TestComponent className='foo' node={node} />)
 
-      node.classList.contains('foo').should.be.equal(true)
+      expect(node).toHaveClass('foo')
 
-      act(() => {
-        wrapper.unmount()
-      })
-      node.classList.contains('foo').should.be.equal(false)
+      unmount()
+      expect(node).not.toHaveClass('foo')
     })
 
     it('supports React ref objects', () => {
       const nodeRef = React.createRef()
       nodeRef.current = document.createElement('div')
 
-      mount(<TestComponent className='foo' node={nodeRef} />)
-      nodeRef.current.classList.contains('foo').should.be.equal(true)
+      render(<TestComponent className='foo' node={nodeRef} />)
+      expect(nodeRef.current).toHaveClass('foo')
     })
   })
 })

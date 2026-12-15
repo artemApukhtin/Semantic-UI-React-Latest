@@ -1,9 +1,10 @@
+import { fireEvent, render } from '@testing-library/react'
 import faker from 'faker'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import DimmerInner from 'src/modules/Dimmer/DimmerInner'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
 
 describe('DimmerInner', () => {
   common.isConformant(DimmerInner)
@@ -22,61 +23,55 @@ describe('DimmerInner', () => {
 
   describe('active', () => {
     it('adds "display: flex" after set to "true"', () => {
-      const wrapper = mount(<DimmerInner />)
-      wrapper.should.have.not.style('display')
+      const { container, rerender } = render(<DimmerInner />)
+      const root = container.firstElementChild
 
-      wrapper.setProps({ active: true })
-      wrapper.should.have.style('display', 'flex')
+      expect(root.style.getPropertyValue('display')).toBe('')
+
+      rerender(<DimmerInner active />)
+      expect(root).toHaveStyle({ display: 'flex' })
     })
   })
 
   describe('onClickOutside', () => {
     it('called when Dimmer has not children', () => {
-      const onClickOutside = sandbox.spy()
-      const wrapper = mount(<DimmerInner onClickOutside={onClickOutside} />)
+      const onClickOutside = vi.fn()
+      const { container } = render(<DimmerInner onClickOutside={onClickOutside} />)
 
-      wrapper.childAt(0).simulate('click')
-      onClickOutside.should.have.been.calledOnce()
+      fireEvent.click(container.firstElementChild)
+      expect(onClickOutside).toHaveBeenCalledTimes(1)
     })
 
     it('omitted when click on children', () => {
-      const element = document.createElement('div')
-      document.body.appendChild(element)
-      const onClickOutside = sandbox.spy()
-      const wrapper = mount(
+      const onClickOutside = vi.fn()
+      const { container } = render(
         <DimmerInner onClickOutside={onClickOutside}>
           <div>{faker.hacker.phrase()}</div>
         </DimmerInner>,
-        {
-          attachTo: element,
-        },
       )
 
-      wrapper.find('div.content').childAt(0).simulate('click')
-      onClickOutside.should.have.not.been.called()
-
-      wrapper.unmount()
-      document.body.removeChild(element)
+      fireEvent.click(container.querySelector('div.content').firstElementChild)
+      expect(onClickOutside).not.toHaveBeenCalled()
     })
 
     it('called when click on Dimmer', () => {
-      const onClickOutside = sandbox.spy()
-      const wrapper = mount(
+      const onClickOutside = vi.fn()
+      const { container } = render(
         <DimmerInner onClickOutside={onClickOutside}>{faker.hacker.phrase()}</DimmerInner>,
       )
 
-      wrapper.simulate('click')
-      onClickOutside.should.have.been.calledOnce()
+      fireEvent.click(container.firstElementChild)
+      expect(onClickOutside).toHaveBeenCalledTimes(1)
     })
 
     it('called when click on center', () => {
-      const onClickOutside = sandbox.spy()
-      const wrapper = mount(
+      const onClickOutside = vi.fn()
+      const { container } = render(
         <DimmerInner onClickOutside={onClickOutside}>{faker.hacker.phrase()}</DimmerInner>,
       )
 
-      wrapper.find('div.content').simulate('click')
-      onClickOutside.should.have.been.calledOnce()
+      fireEvent.click(container.querySelector('div.content'))
+      expect(onClickOutside).toHaveBeenCalledTimes(1)
     })
   })
 })

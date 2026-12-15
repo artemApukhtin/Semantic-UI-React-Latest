@@ -1,6 +1,8 @@
+import { render } from '@testing-library/react'
 import _ from 'lodash'
 import faker from 'faker'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import Image from 'src/elements/Image/Image'
 import ImageGroup from 'src/elements/Image/ImageGroup'
@@ -57,52 +59,63 @@ describe('Image', () => {
 
   describe('as', () => {
     it('renders "i" by default', () => {
-      mount(<Image />).should.have.tagName('img')
+      const { container } = render(<Image />)
+
+      expect(container.firstElementChild.tagName).toBe('IMG')
     })
   })
 
   describe('href', () => {
     it('renders an a tag', () => {
-      shallow(<Image href='http://example.com' />)
-        .type()
-        .should.equal('a')
+      const { container } = render(<Image href='http://example.com' />)
+
+      expect(container.firstElementChild.tagName).toBe('A')
+      expect(container.firstElementChild).toHaveAttribute('href', 'http://example.com')
     })
   })
 
   describe('image props', () => {
     _.forEach(htmlImageProps, (propName) => {
       it(`keeps "${propName}" on root element by default`, () => {
-        const wrapper = shallow(<Image {...{ [propName]: 'foo' }} />)
+        const { container } = render(<Image {...{ [propName]: 'foo' }} />)
+        const root = container.firstElementChild
 
-        wrapper.should.have.tagName('img')
-        wrapper.should.have.prop(propName, 'foo')
+        expect(root.tagName).toBe('IMG')
+        expect(root).toHaveAttribute(propName.toLowerCase(), 'foo')
       })
 
       it(`passes "${propName}" to the img tag when wrapped`, () => {
-        shallow(<Image wrapped {...{ [propName]: 'foo' }} />)
-          .find('img')
-          .should.have.prop(propName, 'foo')
+        const { container } = render(<Image wrapped {...{ [propName]: 'foo' }} />)
+
+        expect(container.firstElementChild).not.toHaveAttribute(propName.toLowerCase())
+        expect(container.querySelector('img')).toHaveAttribute(propName.toLowerCase(), 'foo')
       })
     })
   })
 
   describe('ui', () => {
     it('is true by default', () => {
-      shallow(<Image />).should.have.className('ui')
+      const { container } = render(<Image />)
+
+      expect(container.firstElementChild).toHaveClass('ui')
     })
     it('adds the "ui" className when true', () => {
-      shallow(<Image ui />).should.have.className('ui')
+      const { container } = render(<Image ui />)
+
+      expect(container.firstElementChild).toHaveClass('ui')
     })
     it('removes the "ui" className when false', () => {
-      shallow(<Image ui={false} />).should.not.have.className('ui')
+      const { container } = render(<Image ui={false} />)
+
+      expect(container.firstElementChild).not.toHaveClass('ui')
     })
   })
 
   describe('wrapped', () => {
     it('renders an div tag when true', () => {
-      shallow(<Image wrapped />)
-        .type()
-        .should.equal('div')
+      const { container } = render(<Image wrapped />)
+
+      expect(container.firstElementChild.tagName).toBe('DIV')
     })
   })
 })

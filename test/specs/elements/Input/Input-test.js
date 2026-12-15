@@ -1,10 +1,59 @@
+import { fireEvent, render } from '@testing-library/react'
+import _ from 'lodash'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
-import Icon from 'src/elements/Icon/Icon'
 import Input from 'src/elements/Input/Input'
 import { htmlInputProps } from 'src/lib'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
+
+const isEventProp = (propName) => /^on[A-Z]/.test(propName)
+
+const fireInputEvent = (input, propName) => {
+  if (propName === 'onChange') {
+    fireEvent.change(input, { target: { value: 'bar' } })
+    return
+  }
+
+  // React's onKeyPress requires a charCode
+  fireEvent[_.lowerFirst(propName.slice(2))](input, { key: 'a', keyCode: 97, charCode: 97 })
+}
+
+const assertInputProp = (input, propName, propValue) => {
+  switch (propName) {
+    case 'autoFocus':
+      expect(document.activeElement).toBe(input)
+      break
+
+    case 'checked':
+    case 'defaultChecked':
+      expect(input.checked).toBe(true)
+      break
+
+    case 'multiple':
+      expect(input.multiple).toBe(true)
+      break
+
+    case 'selected':
+      // React 19 renders "selected" as an attribute on elements other than <option>
+      expect(input).toHaveAttribute('selected')
+      break
+
+    case 'disabled':
+    case 'readOnly':
+    case 'required':
+      expect(input).toHaveAttribute(propName.toLowerCase(), '')
+      break
+
+    case 'value':
+    case 'defaultValue':
+      expect(input.value).toBe(propValue)
+      break
+
+    default:
+      expect(input).toHaveAttribute(propName.toLowerCase(), propValue)
+  }
+}
 
 describe('Input', () => {
   common.isConformant(Input, {
@@ -107,49 +156,53 @@ describe('Input', () => {
   ])
 
   it('renders with conditional children', () => {
-    shallow(
+    const { container } = render(
       <Input>
         {true && <span />}
         {false && <div />}
       </Input>,
     )
-      .should.contain(<span />)
-      .should.not.contain(<div />)
+    const root = container.firstElementChild
+
+    expect(root.querySelector('span')).toBeInTheDocument()
+    expect(root.querySelector('div')).toBeNull()
   })
 
   it('renders a text <input> by default', () => {
-    shallow(<Input />)
-      .find('input')
-      .should.have.prop('type', 'text')
+    const { container } = render(<Input />)
+
+    expect(container.querySelector('input')).toHaveAttribute('type', 'text')
   })
 
   describe('input props', () => {
     htmlInputProps.forEach((propName) => {
       it(`passes \`${propName}\` to the <input>`, () => {
-        const propValue = propName === 'onChange' ? () => null : 'foo'
-        const wrapper = shallow(<Input {...{ [propName]: propValue }} />)
+        const propValue = isEventProp(propName) ? vi.fn() : 'foo'
+        const { container } = render(<Input {...{ [propName]: propValue }} />)
+        const input = container.querySelector('input')
 
-        // account for overloading the onChange prop
-        if (propName === 'onChange') {
-          wrapper.find('input').should.have.prop(propName).to.be.a('function')
+        if (isEventProp(propName)) {
+          fireInputEvent(input, propName)
+          expect(propValue).toHaveBeenCalled()
         } else {
-          wrapper.find('input').should.have.prop(propName, propValue)
+          assertInputProp(input, propName, propValue)
         }
       })
 
       it(`passes \`${propName}\` to the <input> when using children`, () => {
-        const propValue = propName === 'onChange' ? () => null : 'foo'
-        const wrapper = shallow(
+        const propValue = isEventProp(propName) ? vi.fn() : 'foo'
+        const { container } = render(
           <Input {...{ [propName]: propValue }}>
             <input />
           </Input>,
         )
+        const input = container.querySelector('input')
 
-        // account for overloading the onChange prop
-        if (propName === 'onChange') {
-          wrapper.find('input').should.have.prop(propName).to.be.a('function')
+        if (isEventProp(propName)) {
+          fireInputEvent(input, propName)
+          expect(propValue).toHaveBeenCalled()
         } else {
-          wrapper.find('input').should.have.prop(propName, propValue)
+          assertInputProp(input, propName, propValue)
         }
       })
     })
@@ -157,177 +210,177 @@ describe('Input', () => {
 
   describe('loading', () => {
     it("don't add icon if it's defined", () => {
-      shallow(<Input icon='user' loading />)
-        .find(Icon)
-        .should.have.prop('name', 'user')
+      const { container } = render(<Input icon='user' loading />)
+      const icons = container.querySelectorAll('i.icon')
+
+      expect(icons).toHaveLength(1)
+      expect(icons[0]).toHaveClass('user')
+      expect(icons[0]).not.toHaveClass('spinner')
     })
 
     it("adds icon if it's not defined", () => {
-      shallow(<Input loading />)
-        .find(Icon)
-        .should.have.prop('name', 'spinner')
+      const { container } = render(<Input loading />)
+      const icons = container.querySelectorAll('i.icon')
+
+      expect(icons).toHaveLength(1)
+      expect(icons[0]).toHaveClass('spinner')
     })
   })
 
   describe('onChange', () => {
     it('is called with (e, data) on change', () => {
-      const onChange = sandbox.spy()
-      const e = { target: { value: 'name' } }
+      const onChange = vi.fn()
       const props = { 'data-foo': 'bar', onChange }
 
-      const wrapper = shallow(<Input {...props} />)
+      const { container } = render(<Input {...props} />)
 
-      wrapper.find('input').simulate('change', e)
+      fireEvent.change(container.querySelector('input'), { target: { value: 'name' } })
 
-      onChange.should.have.been.calledOnce()
-      onChange.should.have.been.calledWithMatch(e, { ...props, value: e.target.value })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'change', target: container.querySelector('input') }),
+        expect.objectContaining({ ...props, value: 'name' }),
+      )
     })
 
     it('is called with (e, data) on change when using children', () => {
-      const onChange = sandbox.spy()
-      const e = { target: { value: 'name' } }
+      const onChange = vi.fn()
       const props = { 'data-foo': 'bar', onChange }
 
-      const wrapper = shallow(
+      const { container } = render(
         <Input {...props}>
           <input />
         </Input>,
       )
 
-      wrapper.find('input').simulate('change', e)
+      fireEvent.change(container.querySelector('input'), { target: { value: 'name' } })
 
-      onChange.should.have.been.calledOnce()
-      onChange.should.have.been.calledWithMatch(e, { ...props, value: e.target.value })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'change', target: container.querySelector('input') }),
+        expect.objectContaining({ ...props, value: 'name' }),
+      )
     })
   })
 
   describe('ref', () => {
     it('"focus" can be set via a ref', () => {
       const inputRef = React.createRef()
-      const mountNode = document.createElement('div')
-      document.body.appendChild(mountNode)
 
-      const wrapper = mount(<Input ref={inputRef} />, { attachTo: mountNode })
+      render(<Input ref={inputRef} />)
       inputRef.current.focus()
 
       const input = document.querySelector('.ui.input input')
-      document.activeElement.should.equal(input)
-
-      wrapper.detach()
-      document.body.removeChild(mountNode)
+      expect(document.activeElement).toBe(input)
     })
 
     it('"select" can be set via a ref', () => {
       const inputRef = React.createRef()
-      const mountNode = document.createElement('div')
-      document.body.appendChild(mountNode)
 
       const value = 'expect this text to be selected'
-      const wrapper = mount(<Input ref={inputRef} value={value} />, { attachTo: mountNode })
+      render(<Input ref={inputRef} value={value} />)
       inputRef.current.select()
 
-      window.getSelection().toString().should.equal(value)
-
-      wrapper.detach()
-      document.body.removeChild(mountNode)
+      // jsdom does not reflect the selection of inputs in `window.getSelection()`
+      expect(
+        inputRef.current.value.slice(
+          inputRef.current.selectionStart,
+          inputRef.current.selectionEnd,
+        ),
+      ).toBe(value)
     })
 
     it('maintains ref on child node', () => {
-      const elementRef = sandbox.spy()
-      const inputRef = sandbox.spy()
+      const elementRef = vi.fn()
+      const inputRef = vi.fn()
 
-      const mountNode = document.createElement('div')
-      document.body.appendChild(mountNode)
-
-      const wrapper = mount(
+      render(
         <Input ref={inputRef}>
           <input ref={elementRef} />
         </Input>,
-        { attachTo: mountNode },
       )
       const input = document.querySelector('.ui.input input')
 
-      elementRef.should.have.been.calledOnce()
-      elementRef.should.have.been.calledWithMatch(input)
-      inputRef.should.have.been.calledWithMatch(input)
-
-      wrapper.detach()
-      document.body.removeChild(mountNode)
+      expect(elementRef).toHaveBeenCalledTimes(1)
+      expect(elementRef).toHaveBeenCalledWith(input)
+      expect(inputRef).toHaveBeenCalledWith(input)
     })
   })
 
   describe('disabled', () => {
     it('is applied to the underlying html input element', () => {
-      shallow(<Input disabled />)
-        .find('input')
-        .should.have.prop('disabled', true)
+      const { container: disabledContainer } = render(<Input disabled />)
+      const { container: enabledContainer } = render(<Input disabled={false} />)
 
-      shallow(<Input disabled={false} />)
-        .find('input')
-        .should.have.prop('disabled', false)
+      expect(disabledContainer.querySelector('input')).toBeDisabled()
+      expect(enabledContainer.querySelector('input')).not.toBeDisabled()
     })
   })
 
   describe('tabIndex', () => {
     it('is not set by default', () => {
-      shallow(<Input />)
-        .find('input')
-        .should.not.have.prop('tabIndex')
+      const { container } = render(<Input />)
+
+      expect(container.querySelector('input')).not.toHaveAttribute('tabindex')
     })
 
     it('defaults to -1 when disabled', () => {
-      shallow(<Input disabled />)
-        .find('input')
-        .should.have.prop('tabIndex', -1)
+      const { container } = render(<Input disabled />)
+
+      expect(container.querySelector('input')).toHaveAttribute('tabindex', '-1')
     })
 
     it('can be set explicitly', () => {
-      shallow(<Input tabIndex={123} />)
-        .find('input')
-        .should.have.prop('tabIndex', 123)
+      const { container } = render(<Input tabIndex={123} />)
+
+      expect(container.querySelector('input')).toHaveAttribute('tabindex', '123')
     })
 
     it('can be set explicitly when disabled', () => {
-      shallow(<Input tabIndex={123} disabled />)
-        .find('input')
-        .should.have.prop('tabIndex', 123)
+      const { container } = render(<Input tabIndex={123} disabled />)
+
+      expect(container.querySelector('input')).toHaveAttribute('tabindex', '123')
     })
   })
 
   describe('icon', () => {
+    const assertIconAt = (container, index) => {
+      const child = container.firstElementChild.children[index]
+
+      expect(child.tagName).toBe('I')
+      expect(child).toHaveClass('search', 'icon')
+    }
+
     it('is second child', () => {
-      shallow(<Input icon='search' />)
-        .childAt(1)
-        .is(Icon)
-        .should.be.true()
+      const { container } = render(<Input icon='search' />)
+
+      assertIconAt(container, 1)
     })
 
     it('is third child with action positioned left', () => {
-      shallow(<Input icon='search' action='foo' actionPosition='left' />)
-        .childAt(2)
-        .is(Icon)
-        .should.be.true()
+      const { container } = render(<Input icon='search' action='foo' actionPosition='left' />)
+
+      assertIconAt(container, 2)
     })
 
     it('is third child with label', () => {
-      shallow(<Input icon='search' label='foo' />)
-        .childAt(2)
-        .is(Icon)
-        .should.be.true()
+      const { container } = render(<Input icon='search' label='foo' />)
+
+      assertIconAt(container, 2)
     })
 
     it('is second child with action', () => {
-      shallow(<Input icon='search' iconPosition='left' action='foo' />)
-        .childAt(1)
-        .is(Icon)
-        .should.be.true()
+      const { container } = render(<Input icon='search' iconPosition='left' action='foo' />)
+
+      assertIconAt(container, 1)
     })
 
     it('is second child with label positioned right', () => {
-      shallow(<Input icon='search' iconPosition='left' label='foo' labelPosition='right' />)
-        .childAt(1)
-        .is(Icon)
-        .should.be.true()
+      const { container } = render(
+        <Input icon='search' iconPosition='left' label='foo' labelPosition='right' />,
+      )
+
+      assertIconAt(container, 1)
     })
   })
 })

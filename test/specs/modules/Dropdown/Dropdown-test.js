@@ -1,11 +1,11 @@
+import { act, fireEvent, render } from '@testing-library/react'
 import _ from 'lodash'
 import faker from 'faker'
 import React from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as common from 'test/specs/commonTests'
-import { consoleUtil, domEvent, sandbox } from 'test/utils'
-import Icon from 'src/elements/Icon/Icon'
-import Label from 'src/elements/Label/Label'
+import { consoleUtil } from 'test/utils'
 import Dropdown from 'src/modules/Dropdown/Dropdown'
 import DropdownDivider from 'src/modules/Dropdown/DropdownDivider'
 import DropdownHeader from 'src/modules/Dropdown/DropdownHeader'
@@ -14,21 +14,77 @@ import DropdownMenu from 'src/modules/Dropdown/DropdownMenu'
 import DropdownSearchInput from 'src/modules/Dropdown/DropdownSearchInput'
 import DropdownText from 'src/modules/Dropdown/DropdownText'
 
-let attachTo
 let options
-let wrapper
+let container
+let rerender
 
 // ----------------------------------------
-// Wrapper
+// Render helpers
 // ----------------------------------------
-// we need to unmount the dropdown after every test to ensure all event listeners are cleaned up
-// wrap the render methods to update a global wrapper that is unmounted after each test
-const wrapperMount = (node, opts) => {
-  attachTo = document.createElement('div')
-  document.body.appendChild(attachTo)
+// RTL attaches the rendered tree to document.body and unmounts it after each test,
+// so all document level event listeners are cleaned up
+const renderDropdown = (ui) => {
+  const utils = render(ui)
 
-  wrapper = mount(node, { ...opts, attachTo })
-  return wrapper
+  container = utils.container
+  rerender = utils.rerender
+
+  return utils
+}
+
+const getDropdown = () => container.firstElementChild
+const getMenu = () => getDropdown().querySelector('.menu')
+const getItems = () => getDropdown().querySelectorAll('.menu .item')
+const getItem = (index) => getItems()[index]
+const getLastItem = () => _.last(getItems())
+const getSelectedItems = () => getDropdown().querySelectorAll('.menu .item.selected')
+const getSelectedItem = () => getDropdown().querySelector('.menu .item.selected')
+const getSearchInput = () => getDropdown().querySelector('input.search')
+const getText = () => getDropdown().querySelector('div.text')
+const getIcon = () => _.find(getDropdown().children, (child) => child.matches('i.icon'))
+const getLabels = () => getDropdown().querySelectorAll('.ui.label')
+const getMessage = () => getDropdown().querySelector('.message')
+
+// ----------------------------------------
+// React internals
+// ----------------------------------------
+// Some props (i.e. "key", "value") are not reflected to the DOM, the only way to assert them is
+// to read them from the Fiber that rendered a DOM node.
+const getFiber = (node) => node[Object.keys(node).find((key) => key.startsWith('__reactFiber$'))]
+// DropdownItem is a forwardRef() component that renders a single DOM element, its Fiber is the
+// parent of the DOM node's Fiber
+const getItemFiber = (node) => getFiber(node).return
+const getItemProps = (node) => getItemFiber(node).memoizedProps
+
+// ----------------------------------------
+// Events
+// ----------------------------------------
+const keyCodes = { ArrowDown: 40, ArrowUp: 38, Backspace: 8, Enter: 13, Escape: 27, ' ': 32 }
+
+/**
+ * Fires a "keydown" event. "Spacebar" is a legacy name for " ".
+ * @returns {boolean} false when the event was default prevented
+ */
+const keyDown = (node, key) => {
+  const normalizedKey = key === 'Spacebar' ? ' ' : key
+
+  return fireEvent.keyDown(node, { key: normalizedKey, keyCode: keyCodes[normalizedKey] })
+}
+const click = (node = getDropdown()) => fireEvent.click(node)
+const focus = (node = getDropdown()) => fireEvent.focus(node)
+const blur = (node = getDropdown()) => fireEvent.blur(node)
+const mouseDown = (node = getDropdown()) => fireEvent.mouseDown(node)
+const changeSearch = (value) => fireEvent.change(getSearchInput(), { target: { value } })
+
+/**
+ * Opens the Dropdown like a real mouse click does: mousedown + focus + mouseup + click.
+ * The Dropdown ends up focused, so a later programmatic focus() won't reopen it.
+ */
+const openWithMouse = () => {
+  mouseDown()
+  focus()
+  fireEvent.mouseUp(document)
+  click()
 }
 
 // ----------------------------------------
@@ -45,58 +101,44 @@ const getOptions = (count = 5) =>
 // Common Assertions
 // -------------------------------
 const dropdownMenuIsClosed = () => {
-  wrapper.should.not.have.className('visible')
-
-  const menu = wrapper.find('DropdownMenu')
-
-  menu.should.not.have.className('visible')
+  expect(getDropdown()).not.toHaveClass('visible')
+  expect(getMenu()).not.toHaveClass('visible')
 }
 
 function bodyIsFocused() {
-  const isFocused = document.activeElement === document.body
-
-  isFocused.should.be.true(
+  expect(
+    document.activeElement,
     `Expected Dropdown to be the active element but found ${document.activeElement} instead.`,
-  )
+  ).toBe(document.body)
 }
 
 function dropdownIsFocused() {
-  const isFocused = document.activeElement === document.querySelector('div.dropdown')
-
-  isFocused.should.be.true(
+  expect(
+    document.activeElement,
     `Expected Dropdown to be the active element but found ${document.activeElement} instead.`,
-  )
+  ).toBe(document.querySelector('div.dropdown'))
 }
 
 function dropdownInputIsFocused() {
-  const isFocused = document.activeElement === document.querySelector('input.search')
-
-  isFocused.should.be.true(
+  expect(
+    document.activeElement,
     `Expected DropdownSearchInput to be the active element but found ${document.activeElement} instead.`,
-  )
+  ).toBe(document.querySelector('input.search'))
 }
 
 const dropdownMenuIsOpen = () => {
-  wrapper.should.have.className('active')
-  wrapper.should.have.className('visible')
-
-  const menu = wrapper.find('DropdownMenu')
-
-  menu.should.have.className('visible')
+  expect(getDropdown()).toHaveClass('active')
+  expect(getDropdown()).toHaveClass('visible')
+  expect(getMenu()).toHaveClass('visible')
 }
-
-const nativeEvent = { nativeEvent: { stopImmediatePropagation: _.noop } }
 
 describe('Dropdown', () => {
   beforeEach(() => {
-    attachTo = undefined
-    wrapper = undefined
     options = getOptions()
   })
 
   afterEach(() => {
-    if (wrapper && wrapper.unmount) wrapper.unmount()
-    if (attachTo) document.body.removeChild(attachTo)
+    vi.restoreAllMocks()
   })
 
   common.isConformant(Dropdown)
@@ -156,255 +198,226 @@ describe('Dropdown', () => {
 
   describe('defaultSearchQuery', () => {
     it('changes default value of searchQuery', () => {
-      wrapperMount(<Dropdown defaultSearchQuery='foo' search />)
-      wrapper.find('input.search').should.have.value('foo')
+      renderDropdown(<Dropdown defaultSearchQuery='foo' search />)
+      expect(getSearchInput()).toHaveValue('foo')
     })
   })
 
   it('closes on blur', () => {
-    wrapperMount(<Dropdown options={options} />).simulate('click')
+    renderDropdown(<Dropdown options={options} />)
+    click()
 
     dropdownMenuIsOpen()
-    wrapper.simulate('blur')
+    blur()
     dropdownMenuIsClosed()
   })
 
   it('does not close on blur with closeOnBlur set to false', () => {
-    wrapperMount(<Dropdown options={options} closeOnBlur={false} />).simulate('click')
+    renderDropdown(<Dropdown options={options} closeOnBlur={false} />)
+    click()
 
     dropdownMenuIsOpen()
-    wrapper.simulate('blur')
+    blur()
     dropdownMenuIsOpen()
   })
 
-  // TODO: find a way to test this in a different way
-  // it('blurs the Dropdown node on close', () => {
-  //   wrapperMount(<Dropdown options={options} selection defaultOpen />)
-  //
-  //   const instance = wrapper.instance()
-  //   sandbox.spy(instance.ref.current, 'blur')
-  //
-  //   dropdownMenuIsOpen()
-  //   wrapper.simulate('click')
-  //   dropdownMenuIsClosed()
-  //
-  //   instance.ref.current.blur.should.have.been.calledOnce()
-  // })
-  //
-  // it('blurs the Dropdown node on close by clicking outside component', () => {
-  //   wrapperMount(<Dropdown options={options} selection defaultOpen />)
-  //
-  //   const instance = wrapper.instance()
-  //   sandbox.spy(instance.ref.current, 'blur')
-  //
-  //   dropdownMenuIsOpen()
-  //   document.body.click()
-  //   dropdownMenuIsClosed()
-  //
-  //   instance.ref.current.blur.should.have.been.calledOnce()
-  // })
-  //
-  // it('does not close on click when search is true and options are empty', () => {
-  //   wrapperMount(<Dropdown options={[]} search selection defaultOpen />)
-  //
-  //   const instance = wrapper.instance()
-  //   sandbox.spy(instance.ref.current, 'blur')
-  //
-  //   dropdownMenuIsOpen()
-  //   wrapper.simulate('click')
-  //   dropdownMenuIsOpen()
-  // })
+  // TODO: find a way to test these in a different way (they required access to the component
+  // instance, which was commented out before the migration from Enzyme):
+  // - 'blurs the Dropdown node on close'
+  // - 'blurs the Dropdown node on close by clicking outside component'
+  // - 'does not close on click when search is true and options are empty'
 
   it('opens on focus', () => {
-    wrapperMount(<Dropdown options={options} />)
+    renderDropdown(<Dropdown options={options} />)
 
     dropdownMenuIsClosed()
-    wrapper.simulate('focus')
+    focus()
     dropdownMenuIsOpen()
   })
 
   describe('disabled', () => {
     it('does not open on click', () => {
-      wrapperMount(<Dropdown options={options} disabled />)
+      renderDropdown(<Dropdown options={options} disabled />)
 
       dropdownMenuIsClosed()
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsClosed()
     })
 
     it('does not open on click with pointer events enabled', () => {
-      wrapperMount(<Dropdown options={options} disabled style={{ pointerEvents: 'all' }} />)
+      renderDropdown(<Dropdown options={options} disabled style={{ pointerEvents: 'all' }} />)
 
       dropdownMenuIsClosed()
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsClosed()
     })
 
     it('does not open on focus', () => {
-      wrapperMount(<Dropdown options={options} disabled />)
+      renderDropdown(<Dropdown options={options} disabled />)
 
       dropdownMenuIsClosed()
-      wrapper.simulate('focus')
+      focus()
       dropdownMenuIsClosed()
     })
   })
 
   describe('tabIndex', () => {
     it('defaults to 0', () => {
-      wrapperMount(<Dropdown options={options} />)
+      renderDropdown(<Dropdown options={options} />)
 
-      wrapper.should.have.attr('tabIndex', '0')
+      expect(getDropdown()).toHaveAttribute('tabindex', '0')
     })
 
     it('defaults to -1 when disabled', () => {
-      wrapperMount(<Dropdown disabled options={options} />)
+      renderDropdown(<Dropdown disabled options={options} />)
 
-      wrapper.should.have.attr('tabIndex', '-1')
+      expect(getDropdown()).toHaveAttribute('tabindex', '-1')
     })
 
     it('applies when defined', () => {
-      wrapperMount(<Dropdown options={options} tabIndex={1} />)
+      renderDropdown(<Dropdown options={options} tabIndex={1} />)
 
-      wrapper.should.have.attr('tabIndex', '1')
+      expect(getDropdown()).toHaveAttribute('tabindex', '1')
     })
 
     describe('search', () => {
       it('defaults the search input to 0', () => {
-        wrapperMount(<Dropdown options={options} selection search />)
+        renderDropdown(<Dropdown options={options} selection search />)
 
-        wrapper.find(DropdownSearchInput).should.have.prop('tabIndex', 0)
+        expect(getSearchInput()).toHaveAttribute('tabindex', '0')
       })
 
       it('defaults the disabled search input to -1', () => {
-        wrapperMount(<Dropdown disabled options={options} selection search />)
+        renderDropdown(<Dropdown disabled options={options} selection search />)
 
-        wrapper.find(DropdownSearchInput).should.have.prop('tabIndex', -1)
+        expect(getSearchInput()).toHaveAttribute('tabindex', '-1')
       })
 
       it('allows explicitly setting the search input value', () => {
-        wrapperMount(<Dropdown options={options} selection search tabIndex={123} />)
+        renderDropdown(<Dropdown options={options} selection search tabIndex={123} />)
 
-        wrapper.find(DropdownSearchInput).should.have.prop('tabIndex', 123)
+        expect(getSearchInput()).toHaveAttribute('tabindex', '123')
       })
 
       it('allows explicitly setting the search input value when disabled', () => {
-        wrapperMount(<Dropdown disabled options={options} selection search tabIndex={123} />)
+        renderDropdown(<Dropdown disabled options={options} selection search tabIndex={123} />)
 
-        wrapper.find(DropdownSearchInput).should.have.prop('tabIndex', 123)
+        expect(getSearchInput()).toHaveAttribute('tabindex', '123')
       })
 
       it('is not present on the root when is search', () => {
-        wrapperMount(<Dropdown options={options} selection search />)
+        renderDropdown(<Dropdown options={options} selection search />)
 
-        wrapper.should.not.have.attr('tabIndex')
+        expect(getDropdown()).not.toHaveAttribute('tabindex')
       })
 
       it('is not present on the root when is search and defined', () => {
-        wrapperMount(<Dropdown options={options} selection search tabIndex={1} />)
+        renderDropdown(<Dropdown options={options} selection search tabIndex={1} />)
 
-        wrapper.should.not.have.attr('tabIndex')
+        expect(getDropdown()).not.toHaveAttribute('tabindex')
       })
     })
   })
 
   describe('aria', () => {
     it('should label normal dropdown as a listbox', () => {
-      wrapperMount(<Dropdown />)
-      wrapper.find('div').at(0).should.have.prop('role', 'listbox')
+      renderDropdown(<Dropdown />)
+      expect(getDropdown()).toHaveAttribute('role', 'listbox')
     })
     it('should label search dropdown as a combobox', () => {
-      wrapperMount(<Dropdown search />)
-      wrapper.find('div').at(0).should.have.prop('role', 'combobox')
+      renderDropdown(<Dropdown search />)
+      expect(getDropdown()).toHaveAttribute('role', 'combobox')
     })
     it('should label search dropdownMenu as a listbox', () => {
-      wrapperMount(<Dropdown search />)
-      wrapper.find('DropdownMenu').should.have.prop('role', 'listbox')
+      renderDropdown(<Dropdown search />)
+      expect(getMenu()).toHaveAttribute('role', 'listbox')
     })
     it('should label search multiple dropdownMenu as aria-multiselectable', () => {
-      wrapperMount(<Dropdown search multiple />)
-      wrapper.find('DropdownMenu').should.have.prop('aria-multiselectable', true)
+      renderDropdown(<Dropdown search multiple />)
+      expect(getMenu()).toHaveAttribute('aria-multiselectable', 'true')
     })
     it('should not label normal dropdownMenu with a role', () => {
-      wrapperMount(<Dropdown />)
-      wrapper.find('DropdownMenu').should.not.have.prop('role')
+      renderDropdown(<Dropdown />)
+      expect(getMenu()).not.toHaveAttribute('role')
     })
     it('should label disabled dropdown as aria-disabled', () => {
-      wrapperMount(<Dropdown disabled />)
-      wrapper.find('div').at(0).should.have.prop('aria-disabled', true)
+      renderDropdown(<Dropdown disabled />)
+      expect(getDropdown()).toHaveAttribute('aria-disabled', 'true')
     })
     it('should label normal dropdown without aria-disabled', () => {
-      wrapperMount(<Dropdown />)
-      wrapper.find('div').at(0).should.not.have.prop('aria-disabled')
+      renderDropdown(<Dropdown />)
+      expect(getDropdown()).not.toHaveAttribute('aria-disabled')
     })
     it('should label multiple dropdown as aria-multiselectable', () => {
-      wrapperMount(<Dropdown multiple />)
-      wrapper.find('div').at(0).should.have.prop('aria-multiselectable', true)
+      renderDropdown(<Dropdown multiple />)
+      expect(getDropdown()).toHaveAttribute('aria-multiselectable', 'true')
     })
     it('should not label multiple search dropdown as aria-multiselectable', () => {
-      wrapperMount(<Dropdown search multiple />)
-      wrapper.find('div').at(0).should.not.have.prop('aria-multiselectable')
+      renderDropdown(<Dropdown search multiple />)
+      expect(getDropdown()).not.toHaveAttribute('aria-multiselectable')
     })
     it('should label normal dropdown without aria-multiselectable', () => {
-      wrapperMount(<Dropdown />)
-      wrapper.find('div').at(0).should.not.have.prop('aria-multiselectable')
+      renderDropdown(<Dropdown />)
+      expect(getDropdown()).not.toHaveAttribute('aria-multiselectable')
     })
     it('should label loading dropdown as aria-busy', () => {
-      wrapperMount(<Dropdown loading />)
-      wrapper.find('div').at(0).should.have.prop('aria-busy', true)
+      renderDropdown(<Dropdown loading />)
+      expect(getDropdown()).toHaveAttribute('aria-busy', 'true')
     })
     it('should label normal dropdown without aria-busy', () => {
-      wrapperMount(<Dropdown />)
-      wrapper.find('div').at(0).should.not.have.prop('aria-busy')
+      renderDropdown(<Dropdown />)
+      expect(getDropdown()).not.toHaveAttribute('aria-busy')
     })
     it('should label search dropdown input aria-autocomplete=list', () => {
-      wrapperMount(<Dropdown search />)
-      wrapper.find('input').should.have.prop('aria-autocomplete', 'list')
+      renderDropdown(<Dropdown search />)
+      expect(getSearchInput()).toHaveAttribute('aria-autocomplete', 'list')
     })
     it('should label search dropdown input type=text', () => {
-      wrapperMount(<Dropdown search />)
-      wrapper.find('input').should.have.prop('type', 'text')
+      renderDropdown(<Dropdown search />)
+      expect(getSearchInput()).toHaveAttribute('type', 'text')
     })
   })
 
   describe('clearable', () => {
     it('does not clear when value is empty', () => {
-      const onChange = sandbox.spy()
-      wrapperMount(<Dropdown clearable onChange={onChange} />)
+      const onChange = vi.fn()
+      renderDropdown(<Dropdown clearable onChange={onChange} />)
 
-      wrapper.find(Icon).simulate('click', { stopPropagation: _.noop })
-      onChange.should.have.not.been.called()
+      click(getIcon())
+      expect(onChange).not.toHaveBeenCalled()
     })
 
     it('does not clear when is multiple and value is empty', () => {
-      const onChange = sandbox.spy()
-      wrapperMount(<Dropdown clearable multiple onChange={onChange} />)
+      const onChange = vi.fn()
+      renderDropdown(<Dropdown clearable multiple onChange={onChange} />)
 
-      wrapper.find(Icon).simulate('click', { stopPropagation: _.noop })
-      onChange.should.have.not.been.called()
+      click(getIcon())
+      expect(onChange).not.toHaveBeenCalled()
     })
 
     it('clears when value is not empty', () => {
       const defaultValue = options[1].value
-      const event = { stopPropagation: _.noop }
-      const onChange = sandbox.spy()
+      const onChange = vi.fn()
 
-      wrapperMount(
+      renderDropdown(
         <Dropdown defaultValue={defaultValue} clearable onChange={onChange} options={options} />,
       )
-      wrapper.find('i.clear').simulate('click', event)
+      click(getDropdown().querySelector('i.clear'))
 
-      onChange.should.have.been.calledOnce()
-      onChange.should.have.been.calledWithMatch(event, { value: '' })
-      wrapper.should.have.exactly(1).descendants('.selected.item')
-      wrapper.find('.item').at(0).should.have.className('selected')
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining({ value: '' }),
+      )
+      expect(getSelectedItems()).toHaveLength(1)
+      expect(getItem(0)).toHaveClass('selected')
     })
 
     it('clears when value is multiple and is not empty', () => {
       const defaultValue = _.map(options, 'value')
-      const event = { stopPropagation: _.noop }
-      const onChange = sandbox.spy()
+      const onChange = vi.fn()
 
-      wrapperMount(
+      renderDropdown(
         <Dropdown
           defaultValue={defaultValue}
           clearable
@@ -413,155 +426,128 @@ describe('Dropdown', () => {
           options={options}
         />,
       )
-      wrapper.find('i.clear').simulate('click', event)
+      click(getDropdown().querySelector('i.clear'))
 
-      onChange.should.have.been.calledOnce()
-      onChange.should.have.been.calledWithMatch(event, { value: [] })
-      wrapper.should.have.exactly(1).descendants('.selected.item')
-      wrapper.find('.item').at(0).should.have.className('selected')
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining({ value: [] }),
+      )
+      expect(getSelectedItems()).toHaveLength(1)
+      expect(getItem(0)).toHaveClass('selected')
     })
   })
 
   describe('handleBlur', () => {
     it('passes the event to the onBlur prop', () => {
-      const onBlur = sandbox.spy()
-      const event = { foo: 'bar' }
+      const onBlur = vi.fn()
 
-      wrapperMount(<Dropdown onBlur={onBlur} />)
-      wrapper.simulate('blur', event)
+      renderDropdown(<Dropdown onBlur={onBlur} />)
+      blur()
 
-      onBlur.should.have.been.calledOnce()
-      onBlur.should.have.been.calledWithMatch(event)
+      expect(onBlur).toHaveBeenCalledTimes(1)
+      expect(onBlur).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'blur', target: getDropdown() }),
+        expect.objectContaining({ onBlur }),
+      )
     })
 
-    // TODO: find a way to test this in a different way
-    // it('calls handleChange with the selected option on blur', () => {
-    //   wrapperMount(<Dropdown selectOnBlur options={options} />)
-    //
-    //   const instance = wrapper.instance()
-    //   wrapper.simulate('click', { stopPropagation: _.noop })
-    //   dropdownMenuIsOpen()
-    //   sandbox.spy(instance, 'handleChange')
-    //
-    //   const event = { stopPropagation: _.noop }
-    //   wrapper.simulate('blur', event)
-    //
-    //   instance.handleChange.should.have.been.calledWithMatch(event, options[0].value)
-    // })
+    // TODO: find a way to test this in a different way (required access to the component
+    // instance, was commented out before the migration from Enzyme):
+    // - 'calls handleChange with the selected option on blur'
 
     it('does not call handleChange if the value has not changed', () => {
-      const onChange = sandbox.spy()
+      const onChange = vi.fn()
 
-      wrapperMount(<Dropdown onChange={onChange} options={options} selectOnBlur />)
+      renderDropdown(<Dropdown onChange={onChange} options={options} selectOnBlur />)
 
       // focus, open and select an item
-      wrapper.simulate('click')
-      wrapper.simulate('focus')
+      click()
+      focus()
       dropdownMenuIsOpen()
 
-      wrapper.find('DropdownItem').at(2).simulate('click')
+      click(getItem(2))
       dropdownMenuIsClosed()
-      onChange.should.have.been.calledOnce()
+      expect(onChange).toHaveBeenCalledTimes(1)
 
-      wrapper.simulate('click')
-      wrapper.find('DropdownItem').at(2).simulate('click')
+      click()
+      click(getItem(2))
       dropdownMenuIsClosed()
-      onChange.should.have.been.calledOnce()
+      expect(onChange).toHaveBeenCalledTimes(1)
     })
 
     it('sets searchQuery state to empty', () => {
-      wrapperMount(<Dropdown defaultSearchQuery='foo' search />)
+      renderDropdown(<Dropdown defaultSearchQuery='foo' search />)
 
-      wrapper.simulate('blur')
-      wrapper.find('input.search').should.have.value('')
+      blur()
+      expect(getSearchInput()).toHaveValue('')
     })
 
     it('does not call onBlur when the mouse is down', () => {
-      const onBlur = sandbox.spy()
+      const onBlur = vi.fn()
 
-      wrapperMount(<Dropdown onBlur={onBlur} selectOnBlur />)
+      renderDropdown(<Dropdown onBlur={onBlur} selectOnBlur />)
 
-      wrapper.simulate('mousedown')
-      wrapper.simulate('blur')
+      mouseDown()
+      blur()
 
-      onBlur.should.not.have.been.called()
+      expect(onBlur).not.toHaveBeenCalled()
     })
 
-    // TODO: find a way to test this in a different way
-    // it('does not call makeSelectedItemActive when the mouse is down', () => {
-    //   const spy = sandbox.spy()
-    //
-    //   wrapperMount(<Dropdown onBlur={spy} selectOnBlur />)
-    //
-    //   const instance = wrapper.instance()
-    //   sandbox.spy(instance, 'makeSelectedItemActive')
-    //
-    //   wrapper.simulate('mousedown')
-    //   wrapper.simulate('blur')
-    //
-    //   instance.makeSelectedItemActive.should.not.have.been.called()
-    // })
+    // TODO: find a way to test this in a different way (required access to the component
+    // instance, was commented out before the migration from Enzyme):
+    // - 'does not call makeSelectedItemActive when the mouse is down'
   })
 
   describe('handleClose', () => {
-    // TODO: find a way to test this in a different way
-    // it('is called when open changes to false', () => {
-    //   wrapperMount(<Dropdown options={options} selection />)
-    //   wrapper.simulate('click')
-    //   dropdownMenuIsOpen()
-    //
-    //   const instance = wrapper.instance()
-    //   sandbox.spy(instance, 'handleClose')
-    //
-    //   wrapper.simulate('click')
-    //   dropdownMenuIsClosed()
-    //
-    //   instance.handleClose.should.have.been.calledOnce()
-    // })
+    // TODO: find a way to test this in a different way (required access to the component
+    // instance, was commented out before the migration from Enzyme):
+    // - 'is called when open changes to false'
 
     it('prevents Space from opening a search Dropdown after selecting an item', () => {
       // Prevent a bug where pressing space in another control opens the Dropdown
       // https://github.com/Semantic-Org/Semantic-UI-React/issues/692
-      wrapperMount(<Dropdown options={options} search selection />)
+      renderDropdown(<Dropdown options={options} search selection />)
 
       // open, click an item, assert it is active and in the value
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsOpen()
 
-      wrapper.find('DropdownItem').first().simulate('click')
-      wrapper.find('.item').at(0).should.have.className('active')
+      click(getItem(0))
+      expect(getItem(0)).toHaveClass('active')
       dropdownMenuIsClosed()
 
       // The dropdown will be still focused after an item will be selected, we should remove
       // focus from it before
-      document.activeElement.blur()
+      act(() => {
+        document.activeElement.blur()
+      })
 
       // doesn't open on space
-      wrapper.simulate('keydown', { key: 'Spacebar' })
-      wrapper.update()
+      keyDown(getDropdown(), 'Spacebar')
       dropdownMenuIsClosed()
     })
   })
 
   describe('closeOnChange', () => {
     it('will close when defined and dropdown is multiple', () => {
-      wrapperMount(<Dropdown selection multiple search closeOnChange options={options} />).simulate(
-        'click',
-      )
+      renderDropdown(<Dropdown selection multiple search closeOnChange options={options} />)
+      click()
 
       dropdownMenuIsOpen()
 
-      wrapper.find('DropdownItem').first().simulate('click', nativeEvent)
+      click(getItem(0))
 
       dropdownMenuIsClosed()
     })
 
     it('will remain open when undefined and dropdown is multiple', () => {
-      wrapperMount(<Dropdown selection multiple search options={options} />).simulate('click')
+      renderDropdown(<Dropdown selection multiple search options={options} />)
+      click()
 
       dropdownMenuIsOpen()
 
-      wrapper.find('DropdownItem').first().simulate('click', nativeEvent)
+      click(getItem(0))
 
       dropdownMenuIsOpen()
     })
@@ -569,55 +555,55 @@ describe('Dropdown', () => {
 
   describe('closeOnEscape', () => {
     it('closes the dropdown when Escape key is pressed by default', () => {
-      wrapperMount(<Dropdown defaultOpen />)
+      renderDropdown(<Dropdown defaultOpen />)
 
       dropdownMenuIsOpen()
 
-      domEvent.keyDown(document, { key: 'Escape' })
+      keyDown(document, 'Escape')
       dropdownMenuIsClosed()
     })
 
     it('closes the dropdown when is "true" and Escape key is pressed', () => {
-      wrapperMount(<Dropdown defaultOpen closeOnEscape />)
+      renderDropdown(<Dropdown defaultOpen closeOnEscape />)
 
       dropdownMenuIsOpen()
 
-      domEvent.keyDown(document, { key: 'Escape' })
+      keyDown(document, 'Escape')
       dropdownMenuIsClosed()
     })
 
     it('does not close the dropdown when false and Escape key is pressed', () => {
-      wrapperMount(<Dropdown defaultOpen closeOnEscape={false} />)
+      renderDropdown(<Dropdown defaultOpen closeOnEscape={false} />)
 
       dropdownMenuIsOpen()
 
-      domEvent.keyDown(document, { key: 'Escape' })
+      keyDown(document, 'Escape')
       dropdownMenuIsOpen()
     })
   })
 
   describe('setSelectedIndex', () => {
     it('will call setSelectedIndex if options change', () => {
-      wrapperMount(<Dropdown options={options} />)
+      renderDropdown(<Dropdown options={options} />)
 
-      wrapper.simulate('click')
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
-      wrapper.should.have.exactly(1).descendants('.selected.item')
-      wrapper.find('.item').at(1).should.have.className('selected')
+      click()
+      keyDown(getDropdown(), 'ArrowDown')
+      expect(getSelectedItems()).toHaveLength(1)
+      expect(getItem(1)).toHaveClass('selected')
 
-      wrapper.setProps({ options: [] })
-      wrapper.should.not.have.descendants('.selected.item')
+      rerender(<Dropdown options={[]} />)
+      expect(getSelectedItems()).toHaveLength(0)
     })
 
     it('will not call setSelectedIndex if options have not changed', () => {
-      wrapperMount(<Dropdown options={options} />)
+      renderDropdown(<Dropdown options={options} />)
 
-      wrapper.simulate('click')
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
-      wrapper.find('.item').at(1).should.have.className('selected')
+      click()
+      keyDown(getDropdown(), 'ArrowDown')
+      expect(getItem(1)).toHaveClass('selected')
 
-      wrapper.setProps({ options })
-      wrapper.find('.item').at(1).should.have.className('selected')
+      rerender(<Dropdown options={options} />)
+      expect(getItem(1)).toHaveClass('selected')
     })
   })
 
@@ -625,149 +611,148 @@ describe('Dropdown', () => {
     it('sets "selectedIndex" when an item was selected', () => {
       const option = _.last(options)
 
-      wrapperMount(<Dropdown options={options} search selection />)
-      const input = wrapper.find('input.search')
+      renderDropdown(<Dropdown options={options} search selection />)
 
       // open, simulate search and select option
-      wrapper.simulate('click')
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
-      wrapper.find('.item').at(1).should.have.className('selected')
+      click()
+      keyDown(getDropdown(), 'ArrowDown')
+      expect(getItem(1)).toHaveClass('selected')
 
-      input.simulate('change', { target: { value: option.text } })
-      wrapper.simulate('keydown', { key: 'Enter' })
-      wrapper.find('.item').at(4).should.have.className('selected')
+      changeSearch(option.text)
+      keyDown(getDropdown(), 'Enter')
+      expect(getItem(4)).toHaveClass('selected')
 
       // open again
-      wrapper.simulate('click')
-      wrapper.find('.item').at(4).should.have.className('selected')
+      click()
+      expect(getItem(4)).toHaveClass('selected')
     })
 
     it('keeps "selectedIndex" when the same item was selected', () => {
       const option = _.last(options)
 
-      wrapperMount(<Dropdown options={options} search selection />)
-      const input = wrapper.find('input.search')
+      renderDropdown(<Dropdown options={options} search selection />)
 
       // simulate search and select option
-      input.simulate('change', { target: { value: option.text } })
-      wrapper.simulate('keydown', { key: 'Enter' })
-      wrapper.find('.item').at(4).should.have.className('selected')
+      changeSearch(option.text)
+      keyDown(getDropdown(), 'Enter')
+      expect(getItem(4)).toHaveClass('selected')
 
       // select the same option again
-      input.simulate('change', { target: { value: option.text } })
-      wrapper.simulate('keydown', { key: 'Enter' })
-      wrapper.find('.item').at(4).should.have.className('selected')
+      changeSearch(option.text)
+      keyDown(getDropdown(), 'Enter')
+      expect(getItem(4)).toHaveClass('selected')
     })
   })
 
   describe('isMouseDown', () => {
     it('tracks when the mouse is down', () => {
       // To understand this test please check componentDidUpdate() on Dropdown component
-      wrapperMount(<Dropdown />)
+      renderDropdown(<Dropdown />)
       dropdownMenuIsClosed()
 
       // When ".isMouseDown === false" a focus event will not open Dropdown
-      wrapper.simulate('mousedown')
-      wrapper.simulate('focus')
+      mouseDown()
+      focus()
       dropdownMenuIsClosed()
 
       // Reset to default component state
-      domEvent.mouseUp(document.body)
-      wrapper.simulate('blur')
+      fireEvent.mouseUp(document.body)
+      blur()
 
       // When ".isMouseDown === true" a focus event will open Dropdown
-      wrapper.simulate('focus')
+      focus()
       dropdownMenuIsOpen()
     })
   })
 
   describe('icon', () => {
     it('defaults to a dropdown icon', () => {
-      wrapperMount(<Dropdown />).should.contain.descendants('.dropdown.icon')
+      renderDropdown(<Dropdown />)
+
+      expect(getDropdown().querySelector('.dropdown.icon')).toBeInTheDocument()
     })
 
     it('always opens a dropdown on click', () => {
-      wrapperMount(<Dropdown options={options} selection search />)
-        .find('i.icon')
-        .simulate('click')
+      renderDropdown(<Dropdown options={options} selection search />)
+      click(getIcon())
 
       dropdownMenuIsOpen()
     })
 
     it('always opens a dropdown on click', () => {
-      wrapperMount(<Dropdown options={options} selection search />)
-        .find('i.icon')
-        .simulate('click')
+      renderDropdown(<Dropdown options={options} selection search />)
+      click(getIcon())
 
       dropdownMenuIsOpen()
     })
 
     it('passes onClick handler', () => {
-      const event = { target: null }
-      const onClick = sandbox.spy()
+      const onClick = vi.fn()
       const props = { name: 'user', onClick }
 
-      wrapperMount(<Dropdown icon={props} options={options} />)
-        .find('i.icon')
-        .simulate('click', event)
+      renderDropdown(<Dropdown icon={props} options={options} />)
+      const icon = getIcon()
+      click(icon)
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch(event, props)
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click', target: icon }),
+        expect.objectContaining(props),
+      )
     })
   })
 
   describe('searchQuery', () => {
     it('defaults to empty string', () => {
-      wrapperMount(<Dropdown search />)
-      wrapper.find('input.search').should.have.value('')
+      renderDropdown(<Dropdown search />)
+      expect(getSearchInput()).toHaveValue('')
     })
 
     it('passes value to state', () => {
-      wrapperMount(<Dropdown search searchQuery='foo' />)
-      wrapper.find('input.search').should.have.value('foo')
+      renderDropdown(<Dropdown search searchQuery='foo' />)
+      expect(getSearchInput()).toHaveValue('foo')
     })
   })
 
   describe('selected item', () => {
     it('defaults to the first item', () => {
-      wrapperMount(<Dropdown options={options} selection />)
-        .find('DropdownItem')
-        .first()
-        .should.have.prop('selected', true)
+      renderDropdown(<Dropdown options={options} selection />)
+
+      expect(getItem(0)).toHaveClass('selected')
     })
     it('defaults to the first non-disabled item', () => {
       options[0].disabled = true
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
 
       // selection moved to second item
-      wrapper.find('DropdownItem').first().should.have.prop('selected', false)
+      expect(getItem(0)).not.toHaveClass('selected')
 
-      wrapper.find('DropdownItem').at(1).should.have.prop('selected', true)
+      expect(getItem(1)).toHaveClass('selected')
     })
     it('defaults to selected item when options are initially empty', () => {
       const randomIndex = 1 + _.random(options.length - 2)
       const value = options[randomIndex].value
 
-      wrapperMount(<Dropdown options={[]} selection value={value} />)
+      renderDropdown(<Dropdown options={[]} selection value={value} />)
 
-      wrapper.setProps({ options, value })
+      rerender(<Dropdown options={options} selection value={value} />)
 
-      wrapper.find('DropdownItem').at(randomIndex).should.have.prop('selected', true)
+      expect(getItem(randomIndex)).toHaveClass('selected')
     })
     it('is null when all options disabled', () => {
       const disabledOptions = options.map((o) => ({ ...o, disabled: true }))
 
-      wrapperMount(<Dropdown options={disabledOptions} selection />).should.not.have.descendants(
-        '.selected',
-      )
+      renderDropdown(<Dropdown options={disabledOptions} selection />)
+
+      expect(getDropdown().querySelector('.selected')).not.toBeInTheDocument()
     })
     it('is set when clicking an item', () => {
       // random item, skip the first as it's selected by default
       const randomIndex = 1 + _.random(options.length - 2)
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
 
-      wrapper.find('DropdownItem').at(randomIndex).simulate('click')
-      wrapper.find('DropdownItem').at(randomIndex).should.have.prop('selected', true)
+      click(getItem(randomIndex))
+      expect(getItem(randomIndex)).toHaveClass('selected')
     })
     it('is ignored when clicking a disabled item', () => {
       // random item, skip the first as it's selected by default
@@ -775,44 +760,40 @@ describe('Dropdown', () => {
 
       options[randomIndex].disabled = true
 
-      wrapperMount(<Dropdown options={options} selection />)
-        .simulate('click', nativeEvent)
-        .find('DropdownItem')
-        .at(randomIndex)
-        .simulate('click', nativeEvent)
-        .should.not.have.prop('selected', true)
+      renderDropdown(<Dropdown options={options} selection />)
+      click()
+      click(getItem(randomIndex))
 
+      expect(getItem(randomIndex)).not.toHaveClass('selected')
       dropdownMenuIsOpen()
     })
     it('moves down on arrow down when open', () => {
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
 
       // open
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsOpen()
 
       // arrow down
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
+      keyDown(getDropdown(), 'ArrowDown')
 
       // selection moved to second item
-      wrapper.find('DropdownItem').first().should.have.prop('selected', false)
-      wrapper.find('DropdownItem').at(1).should.have.prop('selected', true)
+      expect(getItem(0)).not.toHaveClass('selected')
+      expect(getItem(1)).toHaveClass('selected')
     })
     it('moves up on arrow up when open', () => {
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
 
       // open
-      wrapper.simulate('click').find('DropdownItem').first().should.have.prop('selected', true)
+      click()
+      expect(getItem(0)).toHaveClass('selected')
 
       // arrow down
-      wrapper.simulate('keydown', { key: 'ArrowUp' })
+      keyDown(getDropdown(), 'ArrowUp')
 
       // selection moved to last item
-      wrapper.find('DropdownItem').first().should.have.prop('selected', false)
-      wrapper
-        .find('DropdownItem')
-        .at(options.length - 1)
-        .should.have.prop('selected', true)
+      expect(getItem(0)).not.toHaveClass('selected')
+      expect(getItem(options.length - 1)).toHaveClass('selected')
     })
     it('skips over items filtered by search', () => {
       const opts = [
@@ -821,17 +802,16 @@ describe('Dropdown', () => {
         { text: 'a2', value: 'a2' },
       ]
       // search for 'a'
-      wrapperMount(<Dropdown options={opts} search selection />)
-        .simulate('click')
-        .find('input.search')
-        .simulate('change', { target: { value: 'a' } })
+      renderDropdown(<Dropdown options={opts} search selection />)
+      click()
+      changeSearch('a')
 
-      wrapper.find('.selected').should.contain.text('a1')
+      expect(getSelectedItem()).toHaveTextContent('a1')
 
       // move selection down
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
+      keyDown(getDropdown(), 'ArrowDown')
 
-      wrapper.find('.selected').should.contain.text('a2')
+      expect(getSelectedItem()).toHaveTextContent('a2')
     })
     it('filters diacritics on options when using deburr prop', () => {
       const inputText = 'floresti'
@@ -844,12 +824,11 @@ describe('Dropdown', () => {
       ]
 
       // search for 'floresti'
-      wrapperMount(<Dropdown options={opts} search deburr selection />)
-        .simulate('click')
-        .find('input.search')
-        .simulate('change', { target: { value: inputText } })
+      renderDropdown(<Dropdown options={opts} search deburr selection />)
+      click()
+      changeSearch(inputText)
 
-      wrapper.find('.selected').should.contain.text(textToFind)
+      expect(getSelectedItem()).toHaveTextContent(textToFind)
     })
     it('filters diacritics on input when using deburr prop', () => {
       const inputText = 'FLORÉŞTI'
@@ -862,12 +841,11 @@ describe('Dropdown', () => {
       ]
 
       // search for 'floresti'
-      wrapperMount(<Dropdown options={opts} search deburr selection />)
-        .simulate('click')
-        .find('input.search')
-        .simulate('change', { target: { value: inputText } })
+      renderDropdown(<Dropdown options={opts} search deburr selection />)
+      click()
+      changeSearch(inputText)
 
-      wrapper.find('.selected').should.contain.text(textToFind)
+      expect(getSelectedItem()).toHaveTextContent(textToFind)
     })
     it('should not filter diacritics when deburr is not set', () => {
       const inputText = 'FLORÉŞTI'
@@ -883,12 +861,11 @@ describe('Dropdown', () => {
       ]
 
       // search for 'floresti'
-      wrapperMount(<Dropdown options={opts} search selection noResultsMessage={noResultsText} />)
-        .simulate('click')
-        .find('input.search')
-        .simulate('change', { target: { value: inputText } })
+      renderDropdown(<Dropdown options={opts} search selection noResultsMessage={noResultsText} />)
+      click()
+      changeSearch(inputText)
 
-      wrapper.find('.message').should.contain.text(noResultsText)
+      expect(getMessage()).toHaveTextContent(noResultsText)
     })
     it('still works after encountering "no results"', () => {
       const opts = [
@@ -896,31 +873,31 @@ describe('Dropdown', () => {
         { text: 'a2', value: 'a2' },
         { text: 'a3', value: 'a3' },
       ]
-      wrapperMount(<Dropdown options={opts} search selection />)
+      renderDropdown(<Dropdown options={opts} search selection />)
 
       // search for 'a4'
       // no results appears
-      wrapper
-        .simulate('click')
-        .find('input.search')
-        .simulate('change', { target: { value: 'a4' } })
+      click()
+      changeSearch('a4')
 
-      wrapper.should.have.exactly(1).descendants('.message')
+      expect(getDropdown().querySelectorAll('.message')).toHaveLength(1)
 
       // search for 'a' (simulated backspace)
       // no results is removed
       // first item is selected
       // down arrow moves selection
-      wrapper.find('input.search').simulate('change', { target: { value: 'a' } })
+      changeSearch('a')
 
-      wrapper.should.not.have.descendants('.message')
+      expect(getMessage()).not.toBeInTheDocument()
 
-      wrapper.should.have.exactly(1).descendants('.selected').which.contain.text('a1')
+      expect(getSelectedItems()).toHaveLength(1)
+      expect(getSelectedItem()).toHaveTextContent('a1')
 
       // move selection down
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
+      keyDown(getDropdown(), 'ArrowDown')
 
-      wrapper.should.have.exactly(1).descendants('.selected').which.contain.text('a2')
+      expect(getSelectedItems()).toHaveLength(1)
+      expect(getSelectedItem()).toHaveTextContent('a2')
     })
     it('skips over disabled items', () => {
       const opts = [
@@ -929,34 +906,35 @@ describe('Dropdown', () => {
         { text: 'a2', value: 'a2' },
       ]
 
-      wrapperMount(<Dropdown options={opts} search selection />)
-      wrapper.simulate('click')
+      renderDropdown(<Dropdown options={opts} search selection />)
+      click()
 
-      wrapper.find('.selected').should.contain.text('a1')
+      expect(getSelectedItem()).toHaveTextContent('a1')
 
       // move selection down
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
-      wrapper.find('.selected').should.contain.text('a2')
+      keyDown(getDropdown(), 'ArrowDown')
+      expect(getSelectedItem()).toHaveTextContent('a2')
     })
     it('does not enter an infinite loop when all items are disabled', () => {
-      const onChange = sandbox.spy()
+      const onChange = vi.fn()
       const opts = [
         { text: '1', value: '1', disabled: true },
         { text: '2', value: '2', disabled: true },
       ]
-      wrapperMount(<Dropdown onChange={onChange} options={opts} search selection />)
+      renderDropdown(<Dropdown onChange={onChange} options={opts} search selection />)
 
-      wrapper.simulate('click')
+      click()
       // move selection down
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
+      keyDown(getDropdown(), 'ArrowDown')
 
-      onChange.should.have.not.been.called()
+      expect(onChange).not.toHaveBeenCalled()
     })
     it('scrolls the selected item into view', () => {
       // get enough options to make the menu scrollable
       const opts = getOptions(20)
 
-      wrapperMount(<Dropdown options={opts} selection />).simulate('click')
+      renderDropdown(<Dropdown options={opts} selection />)
+      click()
 
       dropdownMenuIsOpen()
       const menu = document.querySelector('.ui.dropdown .menu.visible')
@@ -970,172 +948,185 @@ describe('Dropdown', () => {
       //
 
       // make sure first item is selected
-      wrapper.find('.selected').should.contain.text(opts[0].text)
+      expect(getSelectedItem()).toHaveTextContent(opts[0].text)
 
       // wrap selection to last item
-      wrapper.simulate('keydown', { key: 'ArrowUp' })
+      keyDown(getDropdown(), 'ArrowUp')
 
       // make sure last item is selected
-      wrapper.find('.selected').should.contain.text(_.tail(opts).text)
+      expect(getSelectedItem()).toHaveTextContent(_.last(opts).text)
 
       // menu should be completely scrolled to the bottom
       const isMenuScrolledToBottom = menu.scrollTop + menu.clientHeight === menu.scrollHeight
-      isMenuScrolledToBottom.should.be.true(
+      expect(
+        isMenuScrolledToBottom,
         'When the last item in the list was selected, DropdownMenu did not scroll to bottom.',
-      )
+      ).toBe(true)
 
       //
       // Scrolls back to top
       //
 
       // wrap selection to last item
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
+      keyDown(getDropdown(), 'ArrowDown')
 
       // make sure first item is selected
-      wrapper.find('.selected').should.contain.text(opts[0].text)
+      expect(getSelectedItem()).toHaveTextContent(opts[0].text)
 
       // Note: For some reason the first item's offsetTop is not 0 so we need
       // to find the item's offsetTop and ensure it's at the top.
       const selectedItem = document.querySelector('.ui.dropdown .menu.visible .item.selected')
       const isMenuScrolledToTop = menu.scrollTop === selectedItem.offsetTop
-      isMenuScrolledToTop.should.be.true(
+      expect(
+        isMenuScrolledToTop,
         'When the first item in the list was selected, DropdownMenu did not scroll to top.',
-      )
+      ).toBe(true)
     })
     it('becomes active on enter when open', () => {
-      wrapperMount(<Dropdown options={options} selection />)
-      wrapper.simulate('click')
+      renderDropdown(<Dropdown options={options} selection />)
+      click()
 
       // initial item props
-      wrapper.find('DropdownItem').at(1).should.have.props({ selected: false, active: false })
+      expect(getItem(1)).not.toHaveClass('selected')
+      expect(getItem(1)).not.toHaveClass('active')
 
       // select and make active
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
-      wrapper.simulate('keydown', { key: 'Enter' })
+      keyDown(getDropdown(), 'ArrowDown')
+      keyDown(getDropdown(), 'Enter')
 
-      wrapper.find('DropdownItem').at(1).should.have.props({ selected: true, active: true })
+      expect(getItem(1)).toHaveClass('selected')
+      expect(getItem(1)).toHaveClass('active')
     })
     it('becomes active on spacebar when open', () => {
-      wrapperMount(<Dropdown options={options} selection />)
-      wrapper.simulate('click')
+      renderDropdown(<Dropdown options={options} selection />)
+      click()
 
       // initial item props
-      wrapper.find('DropdownItem').at(1).should.have.props({ selected: false, active: false })
+      expect(getItem(1)).not.toHaveClass('selected')
+      expect(getItem(1)).not.toHaveClass('active')
 
       // select and make active
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
-      wrapper.simulate('keydown', { key: 'Spacebar' })
+      keyDown(getDropdown(), 'ArrowDown')
+      keyDown(getDropdown(), 'Spacebar')
 
-      wrapper.find('DropdownItem').at(1).should.have.props({ selected: true, active: true })
+      expect(getItem(1)).toHaveClass('selected')
+      expect(getItem(1)).toHaveClass('active')
     })
     it('closes the menu on ENTER key', () => {
-      wrapperMount(<Dropdown options={options} selection />).simulate('click')
+      renderDropdown(<Dropdown options={options} selection />)
+      click()
 
       dropdownMenuIsOpen()
 
       // choose an item closes
-      wrapper.simulate('keydown', { key: 'Enter' })
+      keyDown(getDropdown(), 'Enter')
       dropdownMenuIsClosed()
     })
     it('closes the menu on SPACE key', () => {
-      wrapperMount(<Dropdown options={options} selection />).simulate('click')
+      renderDropdown(<Dropdown options={options} selection />)
+      click()
 
       dropdownMenuIsOpen()
 
       // choose an item closes
-      wrapper.simulate('keydown', { key: 'Spacebar' })
+      keyDown(getDropdown(), 'Spacebar')
       dropdownMenuIsClosed()
     })
     it('closes the Search menu on ENTER key', () => {
-      wrapperMount(<Dropdown options={options} selection search />).simulate('click')
+      renderDropdown(<Dropdown options={options} selection search />)
+      click()
 
       dropdownMenuIsOpen()
 
       // choose an item closes
-      wrapper.simulate('keydown', { key: 'Enter' })
+      keyDown(getDropdown(), 'Enter')
       dropdownMenuIsClosed()
     })
     it('does not close the Search menu on SPACE key', () => {
-      wrapperMount(<Dropdown options={options} selection search />).simulate('click')
+      renderDropdown(<Dropdown options={options} selection search />)
+      click()
 
       dropdownMenuIsOpen()
 
       // choose an item closes
-      wrapper.simulate('keydown', { key: 'Spacebar' })
+      keyDown(getDropdown(), 'Spacebar')
       dropdownMenuIsOpen()
     })
     it('keeps value of the searchQuery when selection is changed', () => {
-      wrapperMount(<Dropdown options={options} selection search />)
+      renderDropdown(<Dropdown options={options} selection search />)
 
-      wrapper.find('input.search').simulate('change', { target: { value: 'foo' } })
-      wrapper.simulate('click')
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
+      changeSearch('foo')
+      click()
+      keyDown(getDropdown(), 'ArrowDown')
 
-      wrapper.find('input.search').should.have.value('foo')
+      expect(getSearchInput()).toHaveValue('foo')
     })
   })
 
   describe('value', () => {
     it('sets the corresponding item to active', () => {
-      const value = _.sample(options).value
+      const index = _.random(options.length - 1)
+      const value = options[index].value
 
-      wrapperMount(<Dropdown options={options} selection value={value} />)
-        .find('DropdownItem')
-        .find({ value, active: true })
-        .should.be.present()
+      renderDropdown(<Dropdown options={options} selection value={value} />)
+
+      expect(getItem(index)).toHaveClass('active')
+      expect(getDropdown().querySelectorAll('.menu .item.active')).toHaveLength(1)
     })
 
     it('sets the corresponding item text', () => {
-      const { text, value } = _.sample(options)
+      const index = _.random(options.length - 1)
+      const { text, value } = options[index]
 
-      wrapperMount(<Dropdown value={value} options={options} selection />)
-        .find('DropdownItem')
-        .find({ value, text })
-        .should.be.present()
+      renderDropdown(<Dropdown value={value} options={options} selection />)
+
+      expect(getItem(index)).toHaveClass('active')
+      expect(getItem(index)).toHaveTextContent(text)
     })
 
     it('updates active item when changed', () => {
-      const value = _.sample(options).value
-      let next
-      while (!next || next === value) next = _.sample(options).value
+      const index = _.random(options.length - 1)
+      const value = options[index].value
+      const nextIndex = _.sample(_.without(_.range(options.length), index))
+      const next = options[nextIndex].value
 
-      wrapperMount(<Dropdown value={value} options={options} selection />)
+      renderDropdown(<Dropdown value={value} options={options} selection />)
 
       // initial active item
-      wrapper.find('DropdownItem').find({ value }).should.have.prop('active', true)
+      expect(getItem(index)).toHaveClass('active')
 
       // change value
-      wrapper.setProps({ value: next })
+      rerender(<Dropdown value={next} options={options} selection />)
 
       // next active item
-      wrapper.find('DropdownItem').find({ value: next }).should.have.prop('active', true)
+      expect(getItem(nextIndex)).toHaveClass('active')
     })
 
     it('updates text when value changed', () => {
       const initialItem = _.sample(options)
       const nextItem = _.sample(_.without(options, initialItem))
 
-      wrapperMount(<Dropdown options={options} selection value={initialItem.value} />)
-      wrapper.find(DropdownText).should.contain.text(initialItem.text)
+      renderDropdown(<Dropdown options={options} selection value={initialItem.value} />)
+      expect(getText()).toHaveTextContent(initialItem.text)
 
-      wrapper.setProps({ value: nextItem.value })
-      wrapper.find(DropdownText).should.contain.text(nextItem.text)
+      rerender(<Dropdown options={options} selection value={nextItem.value} />)
+      expect(getText()).toHaveTextContent(nextItem.text)
     })
 
     it('updates value on down arrow', () => {
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
 
-      wrapper.simulate('click')
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
-      wrapper.find('.item').at(1).should.have.className('active')
+      click()
+      keyDown(getDropdown(), 'ArrowDown')
+      expect(getItem(1)).toHaveClass('active')
     })
 
     it('updates value on up arrow', () => {
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
 
-      wrapper.simulate('click')
-      wrapper.simulate('keydown', { key: 'ArrowUp' })
-      wrapper.find('.item').at(4).should.have.className('active')
+      click()
+      keyDown(getDropdown(), 'ArrowUp')
+      expect(getItem(4)).toHaveClass('active')
     })
   })
 
@@ -1143,104 +1134,100 @@ describe('Dropdown', () => {
     it('defaults to "placeholder"', () => {
       const placeholder = faker.hacker.phrase()
 
-      wrapperMount(<Dropdown options={options} placeholder={placeholder} />)
-        .find('div.text')
-        .should.contain.text(placeholder)
+      renderDropdown(<Dropdown options={options} placeholder={placeholder} />)
+      expect(getText()).toHaveTextContent(placeholder)
     })
     it('sets the display text', () => {
       const text = faker.hacker.phrase()
 
-      wrapperMount(<Dropdown options={options} selection text={text} />)
-        .find('div.text')
-        .should.contain.text(text)
+      renderDropdown(<Dropdown options={options} selection text={text} />)
+      expect(getText()).toHaveTextContent(text)
     })
     it('prevents updates on item click if defined', () => {
       const text = faker.hacker.phrase()
 
-      wrapperMount(<Dropdown options={options} selection text={text} />)
-        .simulate('click')
-        .find('DropdownItem')
-        .at(_.random(options.length - 1))
-        .simulate('click')
+      renderDropdown(<Dropdown options={options} selection text={text} />)
+      click()
+      click(getItem(_.random(options.length - 1)))
 
-      wrapper.find('div.text').should.contain.text(text)
+      expect(getText()).toHaveTextContent(text)
     })
     it('is updated on item click if not already defined', () => {
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
 
       // open
-      wrapper.simulate('click')
+      click()
 
       // click item
-      const item = wrapper
-        .find('DropdownItem')
-        .at(_.random(options.length - 1))
-        .simulate('click')
+      const item = getItem(_.random(options.length - 1))
+      const itemText = item.textContent
+      click(item)
 
       // text updated
-      wrapper.find('div.text').should.contain.text(item.text())
+      expect(getText()).toHaveTextContent(itemText)
     })
     it('is updated on item enter if multiple search results present', () => {
       const searchOptions = [
         { value: 0, text: 'foo' },
         { value: 1, text: 'foe' },
       ]
-      wrapperMount(<Dropdown options={searchOptions} search selection />)
+      renderDropdown(<Dropdown options={searchOptions} search selection />)
 
       // open and simulate search
-      wrapper.simulate('click')
-      wrapper.find('input.search').simulate('change', { target: { value: 'fo' } })
+      click()
+      changeSearch('fo')
 
       // arrow down
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
-      wrapper.simulate('keydown', { key: 'Enter' })
+      keyDown(getDropdown(), 'ArrowDown')
+      keyDown(getDropdown(), 'Enter')
 
       // text updated
-      wrapper.find('div.text').should.contain.text('foe')
+      expect(getText()).toHaveTextContent('foe')
     })
     it('displays if value is 0', () => {
       const text = faker.hacker.noun()
 
-      wrapperMount(<Dropdown options={[{ value: 0, text }]} selection />)
+      renderDropdown(<Dropdown options={[{ value: 0, text }]} selection />)
 
       // open
-      wrapper.simulate('click')
+      click()
 
       // click item
-      const item = wrapper.find('DropdownItem').simulate('click')
+      const itemText = getItem(0).textContent
+      click(getItem(0))
 
       // text updated
-      wrapper.find('div.text').should.contain.text(item.text())
+      expect(getText()).toHaveTextContent(itemText)
     })
     it("does not display if value is ''", () => {
       const text = faker.hacker.noun()
 
-      wrapperMount(<Dropdown options={[{ value: '', text }]} selection />)
-        .simulate('click')
-        .find('DropdownItem')
-        .simulate('click')
+      renderDropdown(<Dropdown options={[{ value: '', text }]} selection />)
+      openWithMouse()
+      click(getItem(0))
 
-      wrapper.find('div.text').should.contain.text('')
+      dropdownMenuIsClosed()
+      expect(getText()).not.toBeInTheDocument()
     })
     it('does not display if value is null', () => {
       const text = faker.hacker.noun()
 
-      wrapperMount(<Dropdown options={[{ value: null, text }]} selection />)
-        .simulate('click')
-        .find('DropdownItem')
-        .simulate('click')
+      renderDropdown(<Dropdown options={[{ value: null, text }]} selection />)
+      openWithMouse()
+      click(getItem(0))
 
-      wrapper.find('div.text').should.contain.text('')
+      dropdownMenuIsClosed()
+      expect(getText()).not.toBeInTheDocument()
     })
     it('does not display if value is undefined', () => {
       const text = faker.hacker.noun()
 
-      wrapperMount(<Dropdown options={[{ key: text, value: undefined, text }]} selection />)
-        .simulate('click')
-        .find('DropdownItem')
-        .simulate('click')
+      renderDropdown(<Dropdown options={[{ key: text, value: undefined, text }]} selection />)
+      openWithMouse()
+      click(getItem(0))
 
-      wrapper.find('div.text').should.contain.text('')
+      dropdownMenuIsClosed()
+      expect(getText()).not.toBeInTheDocument()
     })
   })
 
@@ -1249,230 +1236,233 @@ describe('Dropdown', () => {
       const text = 'Hey there'
       const trigger = <div className='trigger'>{text}</div>
 
-      wrapperMount(<Dropdown options={options} trigger={trigger} />)
-        .find('.trigger')
-        .should.contain.text(text)
+      renderDropdown(<Dropdown options={options} trigger={trigger} />)
+      expect(getDropdown().querySelector('.trigger')).toHaveTextContent(text)
     })
   })
 
   describe('menu', () => {
     it('opens on dropdown click', () => {
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
 
       dropdownMenuIsClosed()
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsOpen()
     })
 
     it('opens on arrow down when focused', () => {
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
 
       // Note: This mousedown is necessary to get the Dropdown focused
       // without it being open.
-      wrapper.simulate('mousedown')
-      wrapper.simulate('focus')
+      mouseDown()
+      focus()
       dropdownMenuIsClosed()
 
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
+      keyDown(getDropdown(), 'ArrowDown')
       dropdownMenuIsOpen()
     })
 
     it('opens on space when focused', () => {
-      const preventDefault = sandbox.spy()
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
 
       // Note: This mousedown is necessary to get the Dropdown focused
       // without it being open.
-      wrapper.simulate('mousedown')
-      wrapper.simulate('focus')
+      mouseDown()
+      focus()
       dropdownMenuIsClosed()
 
-      wrapper.simulate('keydown', { key: 'Spacebar', preventDefault })
+      const notPrevented = keyDown(getDropdown(), 'Spacebar')
       dropdownMenuIsOpen()
-      preventDefault.should.have.been.calledOnce()
+      // fireEvent returns false when preventDefault() was called
+      expect(notPrevented).toBe(false)
     })
 
     it('opens on space in search input when focused', () => {
-      const preventDefault = sandbox.spy()
-      wrapperMount(<Dropdown options={options} selection search />)
+      renderDropdown(<Dropdown options={options} selection search />)
 
       // Note: This mousedown is necessary to get the Dropdown focused
       // without it being open.
-      wrapper.simulate('mousedown')
-      wrapper.simulate('focus')
+      mouseDown()
+      focus()
       dropdownMenuIsClosed()
 
-      wrapper.find('input.search').simulate('keydown', { key: 'Spacebar', preventDefault })
+      const notPrevented = keyDown(getSearchInput(), 'Spacebar')
       dropdownMenuIsOpen()
-      preventDefault.should.have.not.been.called()
+      // fireEvent returns false when preventDefault() was called
+      expect(notPrevented).toBe(true)
     })
 
     it('does not open on arrow down when not focused', () => {
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
       dropdownMenuIsClosed()
 
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
+      keyDown(getDropdown(), 'ArrowDown')
       dropdownMenuIsClosed()
     })
 
     it('does not open on space when not focused', () => {
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
       dropdownMenuIsClosed()
 
-      wrapper.simulate('keydown', { key: 'Spacebar' })
+      keyDown(getDropdown(), 'Spacebar')
       dropdownMenuIsClosed()
     })
 
     it('closes on dropdown click', () => {
-      wrapperMount(<Dropdown options={options} selection defaultOpen />)
+      renderDropdown(<Dropdown options={options} selection defaultOpen />)
 
       dropdownMenuIsOpen()
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsClosed()
     })
 
     it('closes on menu item click', () => {
-      wrapperMount(<Dropdown options={options} selection />)
-      const item = wrapper.find('DropdownItem').at(_.random(options.length - 1))
+      renderDropdown(<Dropdown options={options} selection />)
+      const item = getItem(_.random(options.length - 1))
 
       // open
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsOpen()
 
       // select item
-      item.simulate('mousedown')
-      item.simulate('click')
+      mouseDown(item)
+      click(item)
       dropdownMenuIsClosed()
     })
 
     it('blurs after menu item click (mousedown)', () => {
-      wrapperMount(<Dropdown options={options} selection />)
-      const item = wrapper.find('DropdownItem').at(_.random(options.length - 1))
+      renderDropdown(<Dropdown options={options} selection />)
+      const item = getItem(_.random(options.length - 1))
 
       // open
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsOpen()
 
       // select item
-      item.simulate('mousedown')
+      mouseDown(item)
       dropdownMenuIsOpen()
-      item.simulate('click')
+      click(item)
       dropdownMenuIsClosed()
     })
 
     it('closes on click outside', () => {
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
 
       // open
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsOpen()
 
       // click outside
-      domEvent.click(document.body)
+      click(document.body)
       dropdownMenuIsClosed()
     })
 
     it('handles focus correctly', () => {
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
       bodyIsFocused()
 
       // focus
-      wrapper.getDOMNode().focus()
+      act(() => {
+        getDropdown().focus()
+      })
       dropdownIsFocused()
 
       // click outside
-      domEvent.click(document.body)
+      click(document.body)
       bodyIsFocused()
     })
 
     it('closes on esc key', () => {
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
 
       // open
-      wrapper.find('Dropdown').simulate('click')
+      click()
       dropdownMenuIsOpen()
 
       // esc
-      domEvent.keyDown(document, { key: 'Escape' })
+      keyDown(document, 'Escape')
       dropdownMenuIsClosed()
     })
   })
 
   describe('onOpen', () => {
     it('called when dropdown would open', () => {
-      const onOpen = sandbox.spy()
-      wrapperMount(<Dropdown options={options} selection onOpen={onOpen} />)
+      const onOpen = vi.fn()
+      renderDropdown(<Dropdown options={options} selection onOpen={onOpen} />)
 
-      wrapper.simulate('click')
-      onOpen.should.have.been.calledOnce()
+      click()
+      expect(onOpen).toHaveBeenCalledTimes(1)
     })
 
     it('not called when dropdown would not open', () => {
-      const onOpen = sandbox.spy()
-      wrapperMount(<Dropdown options={options} selection onOpen={onOpen} />)
+      const onOpen = vi.fn()
+      renderDropdown(<Dropdown options={options} selection onOpen={onOpen} />)
 
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
-      onOpen.should.not.have.been.calledOnce()
+      keyDown(getDropdown(), 'ArrowDown')
+      expect(onOpen).not.toHaveBeenCalledTimes(1)
     })
 
     it('is called once when the icon is clicked with a search prop', () => {
       // https://github.com/Semantic-Org/Semantic-UI-React/issues/2600
-      const onOpen = sandbox.spy()
-      wrapperMount(<Dropdown options={options} selection search onOpen={onOpen} />)
+      const onOpen = vi.fn()
+      renderDropdown(<Dropdown options={options} selection search onOpen={onOpen} />)
 
-      wrapper.find(Icon).simulate('click')
-      onOpen.should.have.been.calledOnce()
+      click(getIcon())
+      expect(onOpen).toHaveBeenCalledTimes(1)
     })
   })
 
   describe('onClose', () => {
     it('called when dropdown would close', () => {
-      const onClose = sandbox.spy()
-      wrapperMount(<Dropdown defaultOpen onClose={onClose} options={options} selection />)
+      const onClose = vi.fn()
+      renderDropdown(<Dropdown defaultOpen onClose={onClose} options={options} selection />)
 
-      wrapper.simulate('click')
-      onClose.should.have.been.calledOnce()
+      click()
+      expect(onClose).toHaveBeenCalledTimes(1)
     })
 
     it('called once even when blurred', () => {
       // Heads up!
       // Special test for: https://github.com/Semantic-Org/Semantic-UI-React/issues/2953
-      const onClose = sandbox.spy()
-      wrapperMount(<Dropdown defaultOpen onClose={onClose} options={options} selection />)
+      const onClose = vi.fn()
+      renderDropdown(<Dropdown defaultOpen onClose={onClose} options={options} selection />)
 
-      wrapper.simulate('click')
-      wrapper.simulate('blur')
-      onClose.should.have.been.calledOnce()
+      click()
+      blur()
+      expect(onClose).toHaveBeenCalledTimes(1)
     })
   })
 
   describe('open', () => {
     it('defaultOpen opens the menu when true', () => {
-      wrapperMount(<Dropdown options={options} selection defaultOpen />)
+      renderDropdown(<Dropdown options={options} selection defaultOpen />)
       dropdownMenuIsOpen()
     })
     it('defaultOpen opens the menu on search dropdowns', () => {
-      wrapperMount(<Dropdown search options={options} selection defaultOpen />)
+      renderDropdown(<Dropdown search options={options} selection defaultOpen />)
       dropdownMenuIsOpen()
     })
     it('defaultOpen closes the menu when false', () => {
-      wrapperMount(<Dropdown options={options} selection defaultOpen={false} />)
+      renderDropdown(<Dropdown options={options} selection defaultOpen={false} />)
       dropdownMenuIsClosed()
     })
     it('opens the menu when true', () => {
-      wrapperMount(<Dropdown options={options} selection open />)
+      renderDropdown(<Dropdown options={options} selection open />)
       dropdownMenuIsOpen()
     })
     it('closes the menu when false', () => {
-      wrapperMount(<Dropdown options={options} selection open={false} />)
+      renderDropdown(<Dropdown options={options} selection open={false} />)
       dropdownMenuIsClosed()
     })
     it('closes the menu when toggled from true to false', () => {
-      wrapperMount(<Dropdown options={options} selection open />).setProps({ open: false })
+      renderDropdown(<Dropdown options={options} selection open />)
+      rerender(<Dropdown options={options} selection open={false} />)
       dropdownMenuIsClosed()
     })
     it('opens the menu when toggled from false to true', () => {
-      wrapperMount(<Dropdown options={options} selection open={false} />).setProps({ open: true })
+      renderDropdown(<Dropdown options={options} selection open={false} />)
+      rerender(<Dropdown options={options} selection open />)
       dropdownMenuIsOpen()
     })
 
@@ -1493,20 +1483,19 @@ describe('Dropdown', () => {
 
   describe('multiple', () => {
     it('does not close the menu on item selection with enter', () => {
-      wrapperMount(<Dropdown options={options} selection multiple />).simulate('click')
+      renderDropdown(<Dropdown options={options} selection multiple />)
+      click()
 
       dropdownMenuIsOpen()
 
       // choose an item keeps menu open
-      wrapper.simulate('keydown', { key: 'Enter' })
+      keyDown(getDropdown(), 'Enter')
       dropdownMenuIsOpen()
     })
     it('does not close the menu on clicking on an item', () => {
-      wrapperMount(<Dropdown options={options} selection multiple />)
-        .simulate('click', nativeEvent)
-        .find('DropdownItem')
-        .at(_.random(options.length - 1))
-        .simulate('click', nativeEvent)
+      renderDropdown(<Dropdown options={options} selection multiple />)
+      click()
+      click(getItem(_.random(options.length - 1)))
 
       dropdownMenuIsOpen()
     })
@@ -1514,8 +1503,8 @@ describe('Dropdown', () => {
       // make all the items active, expect to see none in the list
       const value = _.map(options, 'value')
 
-      wrapperMount(<Dropdown options={options} selection value={value} multiple />)
-      wrapper.should.not.have.descendants('DropdownItem')
+      renderDropdown(<Dropdown options={options} selection value={value} multiple />)
+      expect(getItems()).toHaveLength(0)
     })
     it('displays a label for active items', () => {
       // select a random item, expect a label with the item's text
@@ -1534,7 +1523,7 @@ describe('Dropdown', () => {
       ]
 
       consoleUtil.disableOnce()
-      wrapperMount(
+      renderDropdown(
         <Dropdown
           multiple
           options={testOptions}
@@ -1543,46 +1532,46 @@ describe('Dropdown', () => {
         />,
       )
 
-      expect(wrapper.find(Label).at(0).getDOMNode().innerText).to.include('foo')
+      expect(getLabels()[0].textContent).toContain('foo')
 
-      expect(wrapper.find(Label).at(1).getDOMNode().innerText).to.include('bar')
-      wrapper.find(Label).at(1).find('Image').should.have.prop('src', 'bar.jpg')
+      expect(getLabels()[1].textContent).toContain('bar')
+      expect(getLabels()[1].querySelector('img')).toHaveAttribute('src', 'bar.jpg')
 
-      wrapper.find('span.baz').should.contain.text('baz')
-      wrapper.find('span.qux').should.contain.text('qux')
+      expect(getDropdown().querySelector('span.baz')).toHaveTextContent('baz')
+      expect(getDropdown().querySelector('span.qux')).toHaveTextContent('qux')
     })
     it('keeps the selection within the range of remaining options', () => {
       // items are removed as they are made active
       // the selection should move if the last item is made active
-      wrapperMount(<Dropdown options={options} selection multiple />)
+      renderDropdown(<Dropdown options={options} selection multiple />)
 
       // open
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsOpen()
 
       // activate the last item, removing it from the list
-      wrapper.simulate('keydown', { key: 'ArrowUp' })
+      keyDown(getDropdown(), 'ArrowUp')
 
-      wrapper.should.have.exactly(options.length).descendants('DropdownItem')
-      wrapper.find('DropdownItem').last().should.have.prop('selected', true)
+      expect(getItems()).toHaveLength(options.length)
+      expect(getLastItem()).toHaveClass('selected')
 
-      wrapper.simulate('keydown', { key: 'Enter' })
+      keyDown(getDropdown(), 'Enter')
 
       // one item should be gone, and the _new_ last item should be selected
-      wrapper.should.have.exactly(options.length - 1).descendants('DropdownItem')
-      wrapper.find('DropdownItem').last().should.have.prop('selected', true)
+      expect(getItems()).toHaveLength(options.length - 1)
+      expect(getLastItem()).toHaveClass('selected')
     })
     it('keeps the selection on the same index', () => {
-      wrapperMount(<Dropdown options={options} selection multiple />)
+      renderDropdown(<Dropdown options={options} selection multiple />)
 
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsOpen()
 
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
-      wrapper.find('DropdownItem').at(1).should.have.prop('selected', true)
+      keyDown(getDropdown(), 'ArrowDown')
+      expect(getItem(1)).toHaveClass('selected')
 
-      wrapper.simulate('keydown', { key: 'Enter' })
-      wrapper.find('DropdownItem').at(1).should.have.prop('selected', true)
+      keyDown(getDropdown(), 'Enter')
+      expect(getItem(1)).toHaveClass('selected')
     })
     it('skips disabled items in selection', () => {
       const testOptions = [
@@ -1592,55 +1581,53 @@ describe('Dropdown', () => {
         { value: 'qux', key: 'qux', text: 'qux' },
       ]
 
-      wrapperMount(<Dropdown options={testOptions} selection multiple />)
+      renderDropdown(<Dropdown options={testOptions} selection multiple />)
 
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsOpen()
 
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
-      wrapper.find('DropdownItem').at(1).should.have.prop('selected', true)
+      keyDown(getDropdown(), 'ArrowDown')
+      expect(getItem(1)).toHaveClass('selected')
 
-      wrapper.simulate('keydown', { key: 'Enter' })
-      wrapper.find('DropdownItem').at(2).should.have.prop('selected', true)
+      keyDown(getDropdown(), 'Enter')
+      expect(getItem(2)).toHaveClass('selected')
     })
     it('has labels with delete icons', () => {
       // add a value so we have a label
       const value = [_.head(options).value]
-      wrapperMount(
-        <Dropdown options={options} selection value={value} multiple />,
-      ).should.have.descendants('.label')
+      renderDropdown(<Dropdown options={options} selection value={value} multiple />)
 
-      wrapper.find('.label').should.have.descendants('.delete.icon')
+      expect(getLabels()).toHaveLength(1)
+      expect(getLabels()[0].querySelector('.delete.icon')).toBeInTheDocument()
     })
     it('enables custom rendering', () => {
       const value = [_.head(options).value]
       const renderLabel = () => ({ content: 'My custom text!', as: 'div' })
 
-      wrapperMount(
+      renderDropdown(
         <Dropdown options={options} selection value={value} multiple renderLabel={renderLabel} />,
-      ).should.have.descendants('.label')
+      )
+      expect(getLabels()).toHaveLength(1)
 
-      const label = wrapper.find('.label')
+      const label = getLabels()[0]
 
-      label.should.have.text('My custom text!')
-      label.should.have.tagName('div')
+      expect(label).toHaveTextContent('My custom text!')
+      expect(label.tagName).toBe('DIV')
     })
 
     describe('selecting items', () => {
       let spy
       beforeEach(() => {
-        spy = sandbox.spy()
+        spy = vi.fn()
       })
 
       it('does not close the menu on clicking on a label', () => {
         const value = _.map(options, 'value')
         const randomIndex = _.random(options.length - 1)
 
-        wrapperMount(<Dropdown options={options} selection multiple value={value} />)
-          .simulate('click', nativeEvent)
-          .find('Label')
-          .at(randomIndex)
-          .simulate('click', nativeEvent)
+        renderDropdown(<Dropdown options={options} selection multiple value={value} />)
+        click()
+        click(getLabels()[randomIndex])
 
         dropdownMenuIsOpen()
       })
@@ -1649,13 +1636,11 @@ describe('Dropdown', () => {
         const value = _.map(options, 'value')
         const randomIndex = _.random(options.length - 1)
 
-        wrapperMount(<Dropdown options={options} selection multiple value={value} />)
-          .simulate('click', nativeEvent)
-          .find('Label')
-          .at(randomIndex)
-          .simulate('click', nativeEvent)
+        renderDropdown(<Dropdown options={options} selection multiple value={value} />)
+        click()
+        click(getLabels()[randomIndex])
 
-        wrapper.find('Label').at(randomIndex).should.have.prop('active', true)
+        expect(getLabels()[randomIndex]).toHaveClass('active')
       })
 
       it('calls onLabelClick', () => {
@@ -1663,28 +1648,26 @@ describe('Dropdown', () => {
         const randomIndex = _.random(options.length - 1)
         const randomValue = value[randomIndex]
 
-        wrapperMount(
+        renderDropdown(
           <Dropdown options={options} selection multiple value={value} onLabelClick={spy} />,
         )
-          .simulate('click', nativeEvent)
-          .find('Label')
-          .at(randomIndex)
-          .simulate('click', nativeEvent)
+        click()
+        click(getLabels()[randomIndex])
 
-        spy.should.have.been.calledWithMatch({}, { value: randomValue })
+        expect(spy).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ value: randomValue }),
+        )
       })
 
       it('refocuses search on select', () => {
         const randomIndex = _.random(options.length - 1)
 
-        wrapperMount(<Dropdown options={options} search selection multiple />)
-        wrapper
-          .simulate('click', nativeEvent)
-          .find('DropdownItem')
-          .at(randomIndex)
-          .simulate('click', nativeEvent)
+        renderDropdown(<Dropdown options={options} search selection multiple />)
+        click()
+        click(getItem(randomIndex))
 
-        expect(document.querySelector('input.search')).equal(document.activeElement)
+        expect(document.querySelector('input.search')).toBe(document.activeElement)
       })
     })
     describe('removing items', () => {
@@ -1693,13 +1676,18 @@ describe('Dropdown', () => {
         const randomIndex = _.random(options.length - 1)
         const randomValue = value[randomIndex]
         const expected = _.without(value, randomValue)
-        const spy = sandbox.spy()
-        wrapperMount(<Dropdown options={options} selection value={value} multiple onChange={spy} />)
+        const spy = vi.fn()
+        renderDropdown(
+          <Dropdown options={options} selection value={value} multiple onChange={spy} />,
+        )
 
-        wrapper.find('.delete.icon').at(randomIndex).simulate('click')
+        click(getDropdown().querySelectorAll('.delete.icon')[randomIndex])
 
-        spy.should.have.been.calledOnce()
-        spy.should.have.been.calledWithMatch({}, { value: expected })
+        expect(spy).toHaveBeenCalledTimes(1)
+        expect(spy).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ value: expected }),
+        )
       })
     })
   })
@@ -1707,39 +1695,42 @@ describe('Dropdown', () => {
   describe('removing items on backspace', () => {
     let spy
     beforeEach(() => {
-      spy = sandbox.spy()
+      spy = vi.fn()
     })
 
     it('does nothing without selected items', () => {
-      wrapperMount(<Dropdown options={options} selection multiple search onChange={spy} />)
+      renderDropdown(<Dropdown options={options} selection multiple search onChange={spy} />)
 
       // open
-      wrapper.simulate('click')
+      click()
 
-      domEvent.keyDown(document, { key: 'Backspace' })
+      keyDown(document, 'Backspace')
 
-      spy.should.not.have.been.called()
+      expect(spy).not.toHaveBeenCalled()
     })
     it('removes the last item when there is no search query', () => {
       const value = _.map(options, 'value')
       const expected = _.dropRight(value)
-      wrapperMount(
+      renderDropdown(
         <Dropdown options={options} selection value={value} multiple search onChange={spy} />,
       )
 
       // open
-      wrapper.simulate('click')
+      click()
 
-      domEvent.keyDown(document, { key: 'Backspace' })
+      keyDown(document, 'Backspace')
 
-      spy.should.have.been.calledOnce()
-      spy.should.have.been.calledWithMatch({}, { value: expected })
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ value: expected }),
+      )
     })
 
     it('removes the last item when there is no search query when uncontrolled', () => {
       const value = _.map(options, 'value')
       const expected = _.dropRight(value)
-      wrapperMount(
+      renderDropdown(
         <Dropdown
           options={options}
           selection
@@ -1751,244 +1742,261 @@ describe('Dropdown', () => {
       )
 
       // open
-      wrapper.simulate('click')
-      domEvent.keyDown(document, { key: 'Backspace' })
+      click()
+      keyDown(document, 'Backspace')
 
-      spy.should.have.been.calledOnce()
-      spy.should.have.been.calledWithMatch({}, { value: expected })
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ value: expected }),
+      )
     })
 
     it('does not remove the last item when there is a search query', () => {
       // search for random item
       const searchQuery = _.sample(options).text
       const value = _.map(options, 'value')
-      wrapperMount(
+      renderDropdown(
         <Dropdown options={options} selection value={value} multiple search onChange={spy} />,
       )
 
       // open and simulate search
-      wrapper.simulate('click')
-      wrapper.find('input.search').simulate('change', { target: { value: searchQuery } })
+      click()
+      changeSearch(searchQuery)
 
-      domEvent.keyDown(document, { key: 'Backspace' })
+      keyDown(document, 'Backspace')
 
-      spy.should.not.have.been.called()
+      expect(spy).not.toHaveBeenCalled()
     })
     it('does not remove items for multiple dropdowns without search', () => {
       const value = _.map(options, 'value')
-      wrapperMount(<Dropdown options={options} selection value={value} multiple onChange={spy} />)
+      renderDropdown(<Dropdown options={options} selection value={value} multiple onChange={spy} />)
 
       // open
-      wrapper.simulate('click')
+      click()
 
-      domEvent.keyDown(document, { key: 'Backspace' })
+      keyDown(document, 'Backspace')
 
-      spy.should.not.have.been.called()
+      expect(spy).not.toHaveBeenCalled()
     })
   })
 
   describe('onChange', () => {
     let spy
     beforeEach(() => {
-      spy = sandbox.spy()
+      spy = vi.fn()
     })
 
     it('is called with event and value on item click', () => {
       const randomIndex = _.random(options.length - 1)
       const randomValue = options[randomIndex].value
-      wrapperMount(<Dropdown options={options} selection onChange={spy} />)
-        .simulate('click')
-        .find('DropdownItem')
-        .at(randomIndex)
-        .simulate('click')
+      renderDropdown(<Dropdown options={options} selection onChange={spy} />)
+      click()
+      click(getItem(randomIndex))
 
-      spy.should.have.been.calledOnce()
-      spy.should.have.been.calledWithMatch({}, { value: randomValue })
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ value: randomValue }),
+      )
     })
     it('is not called when value is not changed on item click', () => {
-      wrapperMount(<Dropdown options={options} selection onChange={spy} />)
+      renderDropdown(<Dropdown options={options} selection onChange={spy} />)
 
-      wrapper.simulate('click').find('DropdownItem').at(0).simulate('click')
-      spy.should.have.been.calledOnce()
+      click()
+      click(getItem(0))
+      expect(spy).toHaveBeenCalledTimes(1)
       // TODO: try reenable after Enzyme update
       // https://github.com/Semantic-Org/Semantic-UI-React/pull/3747#issuecomment-522018329
       // dropdownMenuIsClosed()
 
-      wrapper.simulate('click').find('DropdownItem').at(0).simulate('click')
-      spy.should.have.been.calledOnce()
+      click()
+      click(getItem(0))
+      expect(spy).toHaveBeenCalledTimes(1)
       // TODO: try reenable after Enzyme update
       // dropdownMenuIsClosed()
     })
     it('is called with event and value when pressing enter on a selected item', () => {
       const firstValue = options[0].value
-      wrapperMount(<Dropdown options={options} selection onChange={spy} />).simulate('click')
+      renderDropdown(<Dropdown options={options} selection onChange={spy} />)
+      click()
 
-      wrapper.simulate('keydown', { key: 'Enter' })
+      keyDown(getDropdown(), 'Enter')
 
-      spy.should.have.been.calledOnce()
-      spy.should.have.been.calledWithMatch({}, { value: firstValue })
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ value: firstValue }),
+      )
     })
     it('is called with event and value when blurring', () => {
       const firstValue = options[0].value
-      wrapperMount(<Dropdown options={options} selection onChange={spy} />)
-        .simulate('focus') // open, highlights first item
-        .simulate('blur') // blur should activate selected item
+      renderDropdown(<Dropdown options={options} selection onChange={spy} />)
+      focus() // open, highlights first item
+      blur() // blur should activate selected item
 
-      spy.should.have.been.calledOnce()
-      spy.should.have.been.calledWithMatch({}, { value: firstValue })
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ value: firstValue }),
+      )
     })
     it('is not called on blur when closed', () => {
-      wrapperMount(<Dropdown options={options} selection open={false} onChange={spy} />)
-        .simulate('focus')
-        .simulate('blur')
+      renderDropdown(<Dropdown options={options} selection open={false} onChange={spy} />)
+      focus()
+      blur()
 
-      spy.should.not.have.been.called()
+      expect(spy).not.toHaveBeenCalled()
     })
     it('is not called on blur when selectOnBlur is false', () => {
-      wrapperMount(<Dropdown options={options} selection onChange={spy} selectOnBlur={false} />)
-        .simulate('focus')
-        .simulate('click')
+      renderDropdown(<Dropdown options={options} selection onChange={spy} selectOnBlur={false} />)
+      focus()
+      click()
 
-      wrapper.simulate('blur')
+      blur()
 
-      spy.should.not.have.been.called()
+      expect(spy).not.toHaveBeenCalled()
     })
     it('is not called on blur with multiple select', () => {
-      wrapperMount(<Dropdown options={options} selection onChange={spy} multiple />)
-        .simulate('focus')
-        .simulate('click')
+      renderDropdown(<Dropdown options={options} selection onChange={spy} multiple />)
+      focus()
+      click()
 
-      wrapper.simulate('blur')
+      blur()
 
-      spy.should.not.have.been.called()
+      expect(spy).not.toHaveBeenCalled()
     })
     it('is not called when updating the value prop', () => {
       const value = _.sample(options).value
       const next = _.sample(_.without(options, value)).value
 
-      wrapperMount(<Dropdown options={options} selection value={value} onChange={spy} />).setProps({
-        value: next,
-      })
+      renderDropdown(<Dropdown options={options} selection value={value} onChange={spy} />)
+      rerender(<Dropdown options={options} selection value={next} onChange={spy} />)
 
-      spy.should.not.have.been.called()
+      expect(spy).not.toHaveBeenCalled()
     })
   })
 
   describe('onClick', () => {
     it('is called with (event, props)', () => {
-      const onClick = sandbox.spy()
-      wrapperMount(<Dropdown onClick={onClick} options={options} />)
-      wrapper.simulate('click', { stopPropagation: _.noop })
+      const onClick = vi.fn()
+      renderDropdown(<Dropdown onClick={onClick} options={options} />)
+      click()
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch({}, { options })
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ options }))
     })
 
     it("toggles the dropdown when it's not searchable", () => {
-      wrapperMount(<Dropdown options={options} />)
+      renderDropdown(<Dropdown options={options} />)
 
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsOpen()
 
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsClosed()
     })
 
     it("opens the dropdown when it's searchable, but don't close", () => {
-      wrapperMount(<Dropdown options={options} search />)
+      renderDropdown(<Dropdown options={options} search />)
 
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsOpen()
 
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsOpen()
     })
 
     it("don't open the dropdown when it's searchable and minCharacters is more that default value", () => {
-      wrapperMount(<Dropdown minCharacters={3} options={options} search />)
+      renderDropdown(<Dropdown minCharacters={3} options={options} search />)
 
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsClosed()
     })
   })
 
   describe('onFocus', () => {
     it('is called with (event, props)', () => {
-      const onFocus = sandbox.spy()
-      wrapperMount(<Dropdown onFocus={onFocus} options={options} />)
-      wrapper.simulate('focus')
+      const onFocus = vi.fn()
+      renderDropdown(<Dropdown onFocus={onFocus} options={options} />)
+      focus()
 
-      onFocus.should.have.been.calledOnce()
-      onFocus.should.have.been.calledWithMatch({}, { options })
+      expect(onFocus).toHaveBeenCalledTimes(1)
+      expect(onFocus).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ options }))
     })
 
     it("opens the dropdown when it's not searchable", () => {
-      wrapperMount(<Dropdown options={options} />)
+      renderDropdown(<Dropdown options={options} />)
 
-      wrapper.simulate('focus')
+      focus()
       dropdownMenuIsOpen()
     })
 
     it("opens the dropdown when it's searchable", () => {
-      wrapperMount(<Dropdown options={options} search />)
+      renderDropdown(<Dropdown options={options} search />)
 
-      wrapper.simulate('focus')
+      focus()
       dropdownMenuIsOpen()
     })
 
     it("don't open the dropdown when it's searchable and minCharacters is more that default value", () => {
-      wrapperMount(<Dropdown minCharacters={3} options={options} search />)
+      renderDropdown(<Dropdown minCharacters={3} options={options} search />)
 
-      wrapper.simulate('focus')
+      focus()
       dropdownMenuIsClosed()
     })
   })
 
   describe('onSearchChange', () => {
     it('is called with (event, value) on search input change', () => {
-      const spy = sandbox.spy()
-      wrapperMount(<Dropdown options={options} search selection onSearchChange={spy} />)
-        .find('input.search')
-        .simulate('change', { target: { value: 'a' }, stopPropagation: _.noop })
+      const spy = vi.fn()
+      renderDropdown(<Dropdown options={options} search selection onSearchChange={spy} />)
+      changeSearch('a')
 
-      spy.should.have.been.calledOnce()
-      spy.should.have.been.calledWithMatch(
-        { target: { value: 'a' } },
-        {
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy).toHaveBeenCalledWith(
+        expect.objectContaining({ target: getSearchInput() }),
+        expect.objectContaining({
           search: true,
           searchQuery: 'a',
-        },
+        }),
       )
+      expect(spy.mock.calls[0][0].target).toHaveValue('a')
     })
 
     it("don't open the menu on change if query's length is less than minCharacters", () => {
-      wrapperMount(<Dropdown minCharacters={3} options={options} selection search />)
+      renderDropdown(<Dropdown minCharacters={3} options={options} selection search />)
 
       dropdownMenuIsClosed()
 
       // simulate search with query's length is less than minCharacters
-      wrapper.find('input.search').simulate('change', { target: { value: 'a' } })
+      changeSearch('a')
 
       dropdownMenuIsClosed()
     })
 
     it("closes the opened menu on change if query's length is less than minCharacters", () => {
-      wrapperMount(<Dropdown minCharacters={3} options={options} selection search />)
-      const input = wrapper.find('input.search')
+      renderDropdown(<Dropdown minCharacters={3} options={options} selection search />)
 
-      input.simulate('change', { target: { value: 'abc' } })
+      changeSearch('abc')
       dropdownMenuIsOpen()
 
-      input.simulate('change', { target: { value: 'a' } })
+      changeSearch('a')
       dropdownMenuIsClosed()
     })
   })
 
   describe('options', () => {
     it('adds the onClick handler to all items', () => {
-      wrapperMount(<Dropdown options={options} selection />)
-        .find('DropdownItem')
-        .everyWhere((item) => item.should.have.prop('onClick'))
+      renderDropdown(<Dropdown options={options} selection />)
+
+      // an item can be activated by a click only if it has the onClick handler
+      _.times(options.length, (index) => {
+        click()
+        click(getItem(index))
+
+        expect(getItem(index)).toHaveClass('active')
+      })
     })
 
     // TODO: find a way to test this in a different way
@@ -2018,18 +2026,18 @@ describe('Dropdown', () => {
         { text: 'cadabra', value: 'cadabra' },
         { text: 'bang', value: 'bang' },
       ]
-      wrapperMount(<Dropdown options={customOptions} />).find('input.search')
+      renderDropdown(<Dropdown options={customOptions} />)
 
-      wrapper.find('DropdownItem').should.have.lengthOf(3)
+      expect(getItems()).toHaveLength(3)
 
-      wrapper.setProps({ options: [...customOptions, { text: 'bar', value: 'bar' }] })
+      rerender(<Dropdown options={[...customOptions, { text: 'bar', value: 'bar' }]} />)
 
-      wrapper.find('DropdownItem').should.have.lengthOf(4)
+      expect(getItems()).toHaveLength(4)
 
-      const newItem = wrapper.find('DropdownItem').last()
+      const newItem = getLastItem()
 
-      newItem.should.have.prop('text', 'bar')
-      newItem.should.have.prop('value', 'bar')
+      expect(newItem).toHaveTextContent('bar')
+      expect(getItemProps(newItem)).toMatchObject({ text: 'bar', value: 'bar' })
     })
 
     it('passes options as props', () => {
@@ -2038,9 +2046,12 @@ describe('Dropdown', () => {
         { text: 'cadabra', value: 'cadabra', 'data-foo': 'someValue' },
         { text: 'bang', value: 'bang', 'data-foo': 'someValue' },
       ]
-      wrapperMount(<Dropdown options={customOptions} selection />)
-        .find('DropdownItem')
-        .everyWhere((item) => item.should.have.prop('data-foo', 'someValue'))
+      renderDropdown(<Dropdown options={customOptions} selection />)
+
+      expect(getItems()).toHaveLength(3)
+      _.forEach(getItems(), (item) => {
+        expect(item).toHaveAttribute('data-foo', 'someValue')
+      })
     })
 
     it('handles keys correctly', () => {
@@ -2049,156 +2060,140 @@ describe('Dropdown', () => {
         { key: null, text: 'bar', value: 'bar' },
         { key: undefined, text: 'baz', value: 'baz' },
       ]
-      wrapperMount(<Dropdown options={customOptions} selection />)
-      const items = wrapper.find('DropdownItem')
+      renderDropdown(<Dropdown options={customOptions} selection />)
 
-      items.at(0).key().should.equal('0')
-      items.at(1).key().should.equal('bar')
-      items.at(2).key().should.equal('baz')
+      expect(getItemFiber(getItem(0)).key).toBe('0')
+      expect(getItemFiber(getItem(1)).key).toBe('bar')
+      expect(getItemFiber(getItem(2)).key).toBe('baz')
     })
 
     it('invokes "onClick" on item and handles', () => {
-      const onItemClick = sandbox.spy()
+      const onItemClick = vi.fn()
       const customOptions = [
         { key: 'foo', text: 'foo', value: 'foo' },
         { key: 'bar', text: 'bar', value: 'bar', onClick: onItemClick },
       ]
 
-      wrapperMount(<Dropdown options={customOptions} />)
+      renderDropdown(<Dropdown options={customOptions} />)
       dropdownMenuIsClosed()
 
-      wrapper.simulate('click')
-      wrapper.simulate('focus')
+      click()
+      focus()
       dropdownMenuIsOpen()
 
-      wrapper.find('.item').at(1).simulate('click')
+      click(getItem(1))
       dropdownMenuIsClosed()
-      wrapper.find('.item').at(1).should.have.className('selected')
+      expect(getItem(1)).toHaveClass('selected')
 
-      onItemClick.should.have.been.calledOnce()
-      onItemClick.should.have.been.calledWithMatch({ type: 'click' }, { value: 'bar' })
+      expect(onItemClick).toHaveBeenCalledTimes(1)
+      expect(onItemClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining({ value: 'bar' }),
+      )
     })
   })
 
   describe('search', () => {
     it('does not add a search input when not defined', () => {
-      wrapperMount(<Dropdown options={options} selection />)
+      renderDropdown(<Dropdown options={options} selection />)
 
-      wrapper.should.not.have.descendants('input.search')
+      expect(getSearchInput()).not.toBeInTheDocument()
     })
 
     it('adds a search input when present', () => {
-      wrapperMount(<Dropdown options={options} selection search />)
-      wrapper.should.have.exactly(1).descendants(DropdownSearchInput)
+      renderDropdown(<Dropdown options={options} selection search />)
+      expect(getDropdown().querySelectorAll('input.search')).toHaveLength(1)
     })
 
     it('sets focus to the search input on open', () => {
-      wrapperMount(<Dropdown options={options} selection search />).simulate('click')
+      renderDropdown(<Dropdown options={options} selection search />)
+      click()
 
-      const activeElement = document.activeElement
-      const searchIsFocused = activeElement === document.querySelector('input.search')
-      searchIsFocused.should.be.true(
-        `Expected "input.search" to be the active element but found ${activeElement} instead.`,
-      )
+      dropdownInputIsFocused()
     })
 
     it('sets focus to the search input on click on the placeholder', () => {
-      wrapperMount(
+      renderDropdown(
         <Dropdown minCharacters={3} options={options} placeholder='foo' selection search />,
       )
 
-      wrapper.find(DropdownText).simulate('click')
+      click(getText())
 
-      const activeElement = document.activeElement
-      const searchIsFocused = activeElement === document.querySelector('input.search')
-      searchIsFocused.should.be.true(
-        `Expected "input.search" to be the active element but found ${activeElement} instead.`,
-      )
+      dropdownInputIsFocused()
     })
 
     it('sets focus to the search input on click Dropdown when is opened', () => {
-      wrapperMount(<Dropdown open options={options} multiple selection search />)
-      wrapper.simulate('click')
+      renderDropdown(<Dropdown open options={options} multiple selection search />)
+      click()
 
-      const activeElement = document.activeElement
-      const searchIsFocused = activeElement === document.querySelector('input.search')
-      searchIsFocused.should.be.true(
-        `Expected "input.search" to be the active element but found ${activeElement} instead.`,
-      )
+      dropdownInputIsFocused()
     })
 
     it('clears the search query when an item is selected', () => {
       // search for random item
       const searchQuery = _.sample(options).text
 
-      wrapperMount(<Dropdown options={options} selection search />)
+      renderDropdown(<Dropdown options={options} selection search />)
 
       // open and simulate search
-      wrapper.simulate('click')
-      wrapper.find('input.search').simulate('change', { target: { value: searchQuery } })
+      click()
+      changeSearch(searchQuery)
 
       // click first item (we searched for exact text)
-      wrapper.find('DropdownItem').first().simulate('click')
+      click(getItem(0))
 
       // bye bye search query
-      wrapper.find('input.search').should.have.value('')
+      expect(getSearchInput()).toHaveValue('')
     })
 
     it('opens the menu on change if there is a query and not already open', () => {
-      wrapperMount(<Dropdown options={options} selection search />)
+      renderDropdown(<Dropdown options={options} selection search />)
 
       dropdownMenuIsClosed()
 
       // simulate search
-      wrapper.find('input.search').simulate('change', { target: { value: faker.hacker.noun() } })
+      changeSearch(faker.hacker.noun())
 
       dropdownMenuIsOpen()
     })
 
     it('does not call onChange on query change', () => {
-      const onChange = sandbox.spy()
-      wrapperMount(<Dropdown options={options} selection search onChange={onChange} />)
+      const onChange = vi.fn()
+      renderDropdown(<Dropdown options={options} selection search onChange={onChange} />)
 
       // simulate search
-      wrapper.find('input.search').simulate('change', { target: { value: faker.hacker.noun() } })
+      changeSearch(faker.hacker.noun())
 
-      onChange.should.not.have.been.called()
+      expect(onChange).not.toHaveBeenCalled()
     })
 
     it('filters the items based on display text', () => {
-      const search = wrapperMount(<Dropdown options={options} selection search />).find(
-        'input.search',
-      )
+      renderDropdown(<Dropdown options={options} selection search />)
 
       // search for value yields 0 results
-      search.simulate('change', { target: { value: _.sample(options).value } })
+      changeSearch(_.sample(options).value)
 
-      wrapper
-        .find('DropdownItem')
-        .should.have.lengthOf(0, "Searching for an item's value did not yield 0 results.")
+      expect(getItems(), "Searching for an item's value did not yield 0 results.").toHaveLength(0)
 
       // search for text yields 1 result
-      search.simulate('change', { target: { value: _.sample(options).text } })
+      changeSearch(_.sample(options).text)
 
-      wrapper
-        .find('DropdownItem')
-        .should.have.lengthOf(1, "Searching for an item's text did not yield any results.")
+      expect(getItems(), "Searching for an item's text did not yield any results.").toHaveLength(1)
     })
 
     it('filters the items based on custom search function', () => {
-      const searchFunction = sandbox.stub().returns(options.slice(0, 2))
-      const search = wrapperMount(
-        <Dropdown options={options} selection search={searchFunction} />,
-      ).find('input.search')
+      const searchFunction = vi.fn().mockReturnValue(options.slice(0, 2))
+      renderDropdown(<Dropdown options={options} selection search={searchFunction} />)
       const searchQuery = '__nonExistingSearchQuery__'
 
       // search for value yields 2 results as per our custom search function
-      search.simulate('change', { target: { value: searchQuery } })
+      changeSearch(searchQuery)
 
-      searchFunction.should.have.been.calledWithMatch(options, searchQuery)
-      wrapper
-        .find('DropdownItem')
-        .should.have.lengthOf(2, 'Searching with custom search function did not yield 2 results.')
+      expect(searchFunction).toHaveBeenCalledWith(options, searchQuery)
+      expect(
+        getItems(),
+        'Searching with custom search function did not yield 2 results.',
+      ).toHaveLength(2)
     })
 
     it('sets the selected item to the first search result', () => {
@@ -2209,50 +2204,50 @@ describe('Dropdown', () => {
         { value: 'qux', key: 'qux', text: 'qux' },
       ]
 
-      wrapperMount(<Dropdown options={testOptions} selection search />)
+      renderDropdown(<Dropdown options={testOptions} selection search />)
 
       // the first item is selected by default
       // avoid it to prevent false positives
-      wrapper.simulate('click')
-      wrapper.simulate('keydown', { key: 'ArrowUp' })
-      wrapper.find('.item').at(3).should.have.className('selected')
+      click()
+      keyDown(getDropdown(), 'ArrowUp')
+      expect(getItem(3)).toHaveClass('selected')
 
-      wrapper.find('input.search').simulate('change', { target: { value: 'baz' } })
-      wrapper.find('.item').at(0).should.have.className('selected')
+      changeSearch('baz')
+      expect(getItem(0)).toHaveClass('selected')
     })
 
     it('still allows moving selection after blur/focus', () => {
       // open, first item is selected
-      wrapperMount(<Dropdown options={options} selection search />)
+      renderDropdown(<Dropdown options={options} selection search />)
 
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsOpen()
 
-      wrapper.find('DropdownItem').at(0).should.have.prop('selected', true)
+      expect(getItem(0)).toHaveClass('selected')
 
       // blur, focus, open, move item selection down
-      wrapper.simulate('blur')
-      wrapper.simulate('focus')
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
+      blur()
+      focus()
+      keyDown(getDropdown(), 'ArrowDown')
 
-      wrapper.find('DropdownItem').at(0).should.have.prop('selected', false)
-      wrapper.find('DropdownItem').at(1).should.have.prop('selected', true)
+      expect(getItem(0)).not.toHaveClass('selected')
+      expect(getItem(1)).toHaveClass('selected')
 
       // blur, focus, open, move item selection up
-      wrapper.simulate('blur')
-      wrapper.simulate('focus')
-      wrapper.simulate('keydown', { key: 'ArrowUp' })
+      blur()
+      focus()
+      keyDown(getDropdown(), 'ArrowUp')
 
-      wrapper.find('DropdownItem').at(0).should.have.prop('selected', true)
-      wrapper.find('DropdownItem').at(1).should.not.have.prop('selected', true)
+      expect(getItem(0)).toHaveClass('selected')
+      expect(getItem(1)).not.toHaveClass('selected')
     })
 
     it('does not close the menu when options are empty', () => {
-      wrapperMount(<Dropdown options={options} search selection />)
-      wrapper.simulate('click')
+      renderDropdown(<Dropdown options={options} search selection />)
+      click()
 
-      wrapper.find('input.search').simulate('change', { target: { value: 'foo' } })
-      wrapper.simulate('keydown', { key: 'Enter' })
+      changeSearch('foo')
+      keyDown(getDropdown(), 'Enter')
 
       dropdownMenuIsOpen()
     })
@@ -2261,11 +2256,9 @@ describe('Dropdown', () => {
       // random item, skip the first as it's selected by default
       const randomIndex = 1 + _.random(options.length - 2)
 
-      wrapperMount(<Dropdown options={options} selection search />)
-        .simulate('click', nativeEvent)
-        .find('DropdownItem')
-        .at(randomIndex)
-        .simulate('click', nativeEvent)
+      renderDropdown(<Dropdown options={options} selection search />)
+      click()
+      click(getItem(randomIndex))
 
       dropdownMenuIsClosed()
       dropdownInputIsFocused()
@@ -2274,11 +2267,9 @@ describe('Dropdown', () => {
     it('sets focus to the dropdown after selection', () => {
       const randomIndex = _.random(options.length - 1)
 
-      wrapperMount(<Dropdown options={options} selection />)
-        .simulate('click', nativeEvent)
-        .find('DropdownItem')
-        .at(randomIndex)
-        .simulate('click', nativeEvent)
+      renderDropdown(<Dropdown options={options} selection />)
+      click()
+      click(getItem(randomIndex))
 
       // TODO: try reenable after Enzyme update
       // https://github.com/Semantic-Org/Semantic-UI-React/pull/3747#issuecomment-522018329
@@ -2292,26 +2283,28 @@ describe('Dropdown', () => {
         { key: 'bar', text: 'bar', value: 'bar', disabled: true },
       ]
 
-      wrapperMount(<Dropdown options={customOptions} selection search />)
+      renderDropdown(<Dropdown options={customOptions} selection search />)
 
-      wrapper.simulate('focus')
+      focus()
       dropdownMenuIsOpen()
 
-      wrapper.find('input.search').simulate('change', { target: { value: 'bar' } })
-      wrapper.find('input.search').getDOMNode().blur()
-      wrapper.simulate('blur')
+      changeSearch('bar')
+      act(() => {
+        getSearchInput().blur()
+      })
+      blur()
 
       dropdownMenuIsClosed()
-      wrapper.find('.item.disabled').should.have.not.className('selected')
+      expect(getDropdown().querySelector('.item.disabled')).not.toHaveClass('selected')
     })
   })
 
   describe('searchInput', () => {
     it('overrides onChange handler', () => {
-      const onInputChange = sandbox.spy()
-      const onSearchChange = sandbox.spy()
+      const onInputChange = vi.fn()
+      const onSearchChange = vi.fn()
 
-      wrapperMount(
+      renderDropdown(
         <Dropdown
           onSearchChange={onSearchChange}
           options={options}
@@ -2320,132 +2313,117 @@ describe('Dropdown', () => {
         />,
       )
 
-      wrapper.find(DropdownSearchInput).simulate('change', {
-        stopPropagation: _.noop,
-        target: { value: faker.hacker.noun() },
-      })
+      changeSearch(faker.hacker.noun())
 
-      onInputChange.should.have.been.calledOnce()
-      onSearchChange.should.have.been.calledOnce()
+      expect(onInputChange).toHaveBeenCalledTimes(1)
+      expect(onSearchChange).toHaveBeenCalledTimes(1)
     })
   })
 
   describe('no results message', () => {
     it('is shown when a search yields no results', () => {
-      const search = wrapperMount(<Dropdown options={options} selection search />).find(
-        'input.search',
-      )
+      renderDropdown(<Dropdown options={options} selection search />)
 
-      wrapper.find('.message').should.not.be.present()
+      expect(getMessage()).not.toBeInTheDocument()
 
       // search for something we know will not exist
-      search.simulate('change', { target: { value: '_________________' } })
+      changeSearch('_________________')
 
-      wrapper.find('.message').should.be.present()
+      expect(getMessage()).toBeInTheDocument()
     })
 
     it('is not shown on multiple dropdowns with no remaining items', () => {
       // make all the items active so there are no remaining options
       const value = _.map(options, 'value')
-      wrapperMount(<Dropdown options={options} selection value={value} multiple />)
+      renderDropdown(<Dropdown options={options} selection value={value} multiple />)
 
       // open the menu
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsOpen()
 
       // confirm there are no items
-      wrapper.should.not.have.descendants('DropdownItem')
+      expect(getItems()).toHaveLength(0)
 
       // expect no message
-      wrapper.find('.message').should.not.be.present()
+      expect(getMessage()).not.toBeInTheDocument()
     })
 
     it('uses default noResultsMessage', () => {
-      const search = wrapperMount(<Dropdown options={options} selection search />).find(
-        'input.search',
-      )
+      renderDropdown(<Dropdown options={options} selection search />)
 
       // search for something we know will not exist
-      search.simulate('change', { target: { value: '_________________' } })
+      changeSearch('_________________')
 
-      wrapper.find('.message').should.have.text('No results found.')
+      expect(getMessage().textContent).toBe('No results found.')
     })
 
     it('uses custom string for noResultsMessage', () => {
-      const search = wrapperMount(
+      renderDropdown(
         <Dropdown options={options} selection search noResultsMessage='Something custom' />,
-      ).find('input.search')
+      )
 
       // search for something we know will not exist
-      search.simulate('change', { target: { value: '_________________' } })
+      changeSearch('_________________')
 
-      wrapper.find('.message').should.have.text('Something custom')
+      expect(getMessage().textContent).toBe('Something custom')
     })
 
     it('uses custom component for noResultsMessage', () => {
-      const search = wrapperMount(
+      renderDropdown(
         <Dropdown
           options={options}
           selection
           search
           noResultsMessage={<span>Something custom</span>}
         />,
-      ).find('input.search')
+      )
 
       // search for something we know will not exist
-      search.simulate('change', { target: { value: '_________________' } })
+      changeSearch('_________________')
 
-      wrapper.find('.message').should.contain.descendants('span')
+      expect(getMessage().querySelector('span')).toBeInTheDocument()
     })
 
     it('uses no noResultsMessage', () => {
-      const search = wrapperMount(
-        <Dropdown options={options} selection search noResultsMessage='' />,
-      ).find('input.search')
+      renderDropdown(<Dropdown options={options} selection search noResultsMessage='' />)
 
       // search for something we know will not exist
-      search.simulate('change', { target: { value: '_________________' } })
+      changeSearch('_________________')
 
-      wrapper.find('.message').should.have.text('')
+      expect(getMessage().textContent).toBe('')
     })
     it('is not shown when set to `null`', () => {
-      const search = wrapperMount(
-        <Dropdown options={options} selection search noResultsMessage={null} />,
-      ).find('input.search')
+      renderDropdown(<Dropdown options={options} selection search noResultsMessage={null} />)
 
       // search for something we know will not exist
-      search.simulate('change', { target: { value: '_________________' } })
+      changeSearch('_________________')
 
-      wrapper.should.not.have.descendants('.message')
+      expect(getMessage()).not.toBeInTheDocument()
     })
   })
 
   describe('placeholder', () => {
     it('is present when defined', () => {
-      wrapperMount(
-        <Dropdown options={options} selection placeholder='hi' />,
-      ).should.have.descendants('.default.text')
+      renderDropdown(<Dropdown options={options} selection placeholder='hi' />)
+      expect(getDropdown().querySelector('.default.text')).toBeInTheDocument()
     })
     it('is not present when not defined', () => {
-      wrapperMount(<Dropdown options={options} selection />).should.not.have.descendants(
-        '.default.text',
-      )
+      renderDropdown(<Dropdown options={options} selection />)
+      expect(getDropdown().querySelector('.default.text')).not.toBeInTheDocument()
     })
     it('is not present when there is a value', () => {
-      wrapperMount(
-        <Dropdown options={options} selection value='hi' placeholder='hi' />,
-      ).should.not.have.descendants('.default.text')
+      renderDropdown(<Dropdown options={options} selection value='hi' placeholder='hi' />)
+      expect(getDropdown().querySelector('.default.text')).not.toBeInTheDocument()
     })
     it('is present on a multiple dropdown with an empty value array', () => {
-      wrapperMount(
-        <Dropdown options={options} selection multiple placeholder='hi' />,
-      ).should.have.descendants('.default.text')
+      renderDropdown(<Dropdown options={options} selection multiple placeholder='hi' />)
+      expect(getDropdown().querySelector('.default.text')).toBeInTheDocument()
     })
     it('has a filtered className when there is a search query', () => {
-      wrapperMount(<Dropdown options={options} selection search placeholder='hi' />)
+      renderDropdown(<Dropdown options={options} selection search placeholder='hi' />)
 
-      wrapper.find('input.search').simulate('change', { target: { value: 'a' } })
-      wrapper.should.have.descendants('.default.text.filtered')
+      changeSearch('a')
+      expect(getDropdown().querySelector('.default.text.filtered')).toBeInTheDocument()
     })
   })
 
@@ -2467,64 +2445,63 @@ describe('Dropdown', () => {
 
   describe('lazyLoad', () => {
     it('does not render options when closed', () => {
-      wrapperMount(<Dropdown options={options} lazyLoad />).should.not.have.descendants(
-        'DropdownItem',
-      )
+      renderDropdown(<Dropdown options={options} lazyLoad />)
+      expect(getItems()).toHaveLength(0)
     })
 
     it('renders options when open', () => {
-      wrapperMount(<Dropdown options={options} lazyLoad open />).should.have.descendants(
-        'DropdownItem',
-      )
+      renderDropdown(<Dropdown options={options} lazyLoad open />)
+      expect(getItems()).toHaveLength(options.length)
     })
   })
 
   describe('Dropdown.Menu child', () => {
     it('renders child passed', () => {
-      wrapperMount(
+      renderDropdown(
         <Dropdown text='required prop'>
           <Dropdown.Menu data-find-me />
         </Dropdown>,
-      ).should.contain.descendants('DropdownMenu')
+      )
 
-      wrapper.find('DropdownMenu').should.have.prop('data-find-me', true)
+      expect(getMenu()).toBeInTheDocument()
+      expect(getMenu()).toHaveAttribute('data-find-me', 'true')
     })
 
     it('opens on click', () => {
-      wrapperMount(
+      renderDropdown(
         <Dropdown text='required prop'>
           <Dropdown.Menu />
         </Dropdown>,
       )
 
       dropdownMenuIsClosed()
-      wrapper.simulate('click')
+      click()
       dropdownMenuIsOpen()
     })
 
     it('spreads extra menu props', () => {
-      wrapperMount(
+      renderDropdown(
         <Dropdown text='required prop'>
           <Dropdown.Menu data-foo-bar />
         </Dropdown>,
-      ).should.contain.descendants('DropdownMenu')
+      )
 
-      wrapper.find('DropdownMenu').should.have.prop('data-foo-bar', true)
+      expect(getMenu()).toBeInTheDocument()
+      expect(getMenu()).toHaveAttribute('data-foo-bar', 'true')
     })
 
     it("merges the user's menu className", () => {
-      wrapperMount(
+      renderDropdown(
         <Dropdown text='required prop'>
           <Dropdown.Menu className='foo-bar' />
         </Dropdown>,
       )
 
-      wrapper.should.contain.descendants('DropdownMenu')
+      const menu = getMenu()
 
-      const menu = wrapper.find('DropdownMenu')
-
-      menu.should.have.className('menu')
-      menu.should.have.className('foo-bar')
+      expect(menu).toBeInTheDocument()
+      expect(menu).toHaveClass('menu')
+      expect(menu).toHaveClass('foo-bar')
     })
   })
 
@@ -2536,73 +2513,68 @@ describe('Dropdown', () => {
     ]
 
     it('adds an option for arbitrary search value', () => {
-      wrapperMount(<Dropdown options={customOptions} selection search allowAdditions />)
+      renderDropdown(<Dropdown options={customOptions} selection search allowAdditions />)
 
-      const search = wrapper.find('input.search')
+      expect(getItems()).toHaveLength(3)
 
-      wrapper.find('DropdownItem').should.have.lengthOf(3)
+      changeSearch('boo')
 
-      search.simulate('change', { target: { value: 'boo' } })
-
-      wrapper.find('DropdownItem').should.have.lengthOf(1)
-      wrapper.find('DropdownItem').should.have.prop('value', 'boo')
+      expect(getItems()).toHaveLength(1)
+      expect(getItemProps(getItem(0))).toHaveProperty('value', 'boo')
     })
 
     it('adds an option for prefix search value', () => {
-      wrapperMount(<Dropdown options={customOptions} selection search allowAdditions />)
+      renderDropdown(<Dropdown options={customOptions} selection search allowAdditions />)
 
-      const search = wrapper.find('input.search')
+      expect(getItems()).toHaveLength(3)
 
-      wrapper.find('DropdownItem').should.have.lengthOf(3)
+      changeSearch('a')
 
-      search.simulate('change', { target: { value: 'a' } })
-
-      wrapper.find('DropdownItem').should.have.lengthOf(4)
-      wrapper.find('DropdownItem').first().should.have.prop('value', 'a')
+      expect(getItems()).toHaveLength(4)
+      expect(getItemProps(getItem(0))).toHaveProperty('value', 'a')
     })
 
     it('uses default additionLabel', () => {
-      wrapperMount(<Dropdown options={customOptions} selection search allowAdditions />)
-      const search = wrapper.find('input.search')
+      renderDropdown(<Dropdown options={customOptions} selection search allowAdditions />)
 
-      search.simulate('change', { target: { value: 'boo' } })
+      changeSearch('boo')
 
-      wrapper.find('DropdownItem').should.have.lengthOf(1)
-      wrapper.find('DropdownItem').last().should.have.prop('className', 'addition')
+      expect(getItems()).toHaveLength(1)
+      expect(getLastItem()).toHaveClass('addition')
+      expect(getLastItem()).toHaveTextContent('Add boo')
 
-      const text = wrapper.find('DropdownItem').prop('text')
+      const text = getItemProps(getItem(0)).text
 
-      expect(text[0]).to.equal('Add ')
+      expect(text[0]).toBe('Add ')
       // Comparing directly with a React element freezes tests
-      expect(text[1].type).equals('b')
-      expect(text[1].key).equals('addition-query')
-      expect(text[1].props.children).equals('boo')
+      expect(text[1].type).toBe('b')
+      expect(text[1].key).toBe('addition-query')
+      expect(text[1].props.children).toBe('boo')
     })
 
     it('uses custom additionLabel string', () => {
-      wrapperMount(
+      renderDropdown(
         <Dropdown options={customOptions} selection search allowAdditions additionLabel='New: ' />,
       )
 
-      const search = wrapper.find('input.search')
+      changeSearch('boo')
 
-      search.simulate('change', { target: { value: 'boo' } })
+      expect(getItems()).toHaveLength(1)
+      expect(getLastItem()).toHaveClass('addition')
+      expect(getLastItem()).toHaveTextContent('New: boo')
 
-      wrapper.find('DropdownItem').should.have.lengthOf(1)
-      wrapper.find('DropdownItem').last().should.have.prop('className', 'addition')
+      const text = getItemProps(getItem(0)).text
 
-      const text = wrapper.find('DropdownItem').prop('text')
-
-      expect(text[0]).equals('New: ')
+      expect(text[0]).toBe('New: ')
 
       // Comparing directly with a React element freezes tests
-      expect(text[1].type).equals('b')
-      expect(text[1].key).equals('addition-query')
-      expect(text[1].props.children).equals('boo')
+      expect(text[1].type).toBe('b')
+      expect(text[1].key).toBe('addition-query')
+      expect(text[1].props.children).toBe('boo')
     })
 
     it('uses custom additionLabel element', () => {
-      wrapperMount(
+      renderDropdown(
         <Dropdown
           options={customOptions}
           selection
@@ -2612,112 +2584,90 @@ describe('Dropdown', () => {
         />,
       )
 
-      const search = wrapper.find('input.search')
-      search.simulate('change', { target: { value: 'boo' } })
+      changeSearch('boo')
 
-      wrapper.find('DropdownItem').should.have.lengthOf(1)
-      wrapper.find('DropdownItem').last().should.have.prop('className', 'addition')
+      expect(getItems()).toHaveLength(1)
+      expect(getLastItem()).toHaveClass('addition')
+      expect(getLastItem().querySelector('i')).toHaveTextContent('New:')
 
-      const text = wrapper.find('DropdownItem').prop('text')
+      const text = getItemProps(getItem(0)).text
 
       // Comparing directly with a React element freezes tests
-      expect(text[0].type).equals('i')
-      expect(text[0].key).equals('addition-label')
-      expect(text[0].props.children).equals('New: ')
+      expect(text[0].type).toBe('i')
+      expect(text[0].key).toBe('addition-label')
+      expect(text[0].props.children).toBe('New: ')
 
-      expect(text[1].type).equals('b')
-      expect(text[1].key).equals('addition-query')
-      expect(text[1].props.children).equals('boo')
+      expect(text[1].type).toBe('b')
+      expect(text[1].key).toBe('addition-query')
+      expect(text[1].props.children).toBe('boo')
     })
 
     it('uses no additionLabel', () => {
-      wrapperMount(
+      renderDropdown(
         <Dropdown options={customOptions} selection search allowAdditions additionLabel='' />,
       )
-      const search = wrapper.find('input.search')
 
-      search.simulate('change', { target: { value: 'boo' } })
+      changeSearch('boo')
 
-      wrapper.find('DropdownItem').should.have.lengthOf(1)
-      wrapper.find('DropdownItem').last().should.have.prop('className', 'addition')
+      expect(getItems()).toHaveLength(1)
+      expect(getLastItem()).toHaveClass('addition')
+      expect(getLastItem().textContent).toBe('boo')
 
-      const text = wrapper.find('DropdownItem').prop('text')
+      const text = getItemProps(getItem(0)).text
 
-      expect(text[0]).to.equal('')
+      expect(text[0]).toBe('')
       // Comparing directly with a React element freezes tests
-      expect(text[1].type).equals('b')
-      expect(text[1].key).equals('addition-query')
-      expect(text[1].props.children).equals('boo')
+      expect(text[1].type).toBe('b')
+      expect(text[1].key).toBe('addition-query')
+      expect(text[1].props.children).toBe('boo')
     })
 
     it('keeps custom value option (bottom) when options change', () => {
-      wrapperMount(
-        <Dropdown
-          options={customOptions}
-          selection
-          search
-          allowAdditions
-          additionPosition='bottom'
-        />,
-      )
-      const search = wrapper.find('input.search')
+      const props = {
+        options: customOptions,
+        selection: true,
+        search: true,
+        allowAdditions: true,
+        additionPosition: 'bottom',
+      }
+      renderDropdown(<Dropdown {...props} />)
 
-      search.simulate('change', { target: { value: 'a' } })
+      changeSearch('a')
 
-      wrapper.find('DropdownItem').should.have.lengthOf(4)
-      wrapper.find('DropdownItem').last().should.have.prop('value', 'a')
+      expect(getItems()).toHaveLength(4)
+      expect(getItemProps(getLastItem())).toHaveProperty('value', 'a')
 
-      wrapper.setProps({ options: [...customOptions, { text: 'bar', value: 'bar' }] })
+      rerender(<Dropdown {...props} options={[...customOptions, { text: 'bar', value: 'bar' }]} />)
 
-      wrapper.find('DropdownItem').should.have.lengthOf(5)
-      wrapper.find('DropdownItem').last().should.have.prop('value', 'a')
+      expect(getItems()).toHaveLength(5)
+      expect(getItemProps(getLastItem())).toHaveProperty('value', 'a')
     })
 
     it('keeps custom value option (top) when options change', () => {
-      wrapperMount(<Dropdown options={customOptions} selection search allowAdditions />)
+      renderDropdown(<Dropdown options={customOptions} selection search allowAdditions />)
 
-      const search = wrapper.find('input.search')
+      changeSearch('a')
 
-      search.simulate('change', { target: { value: 'a' } })
+      expect(getItems()).toHaveLength(4)
+      expect(getItemProps(getItem(0))).toHaveProperty('value', 'a')
 
-      wrapper.find('DropdownItem').should.have.lengthOf(4)
-      wrapper.find('DropdownItem').first().should.have.prop('value', 'a')
+      rerender(
+        <Dropdown
+          options={[...customOptions, { text: 'bar', value: 'bar' }]}
+          selection
+          search
+          allowAdditions
+        />,
+      )
 
-      wrapper.setProps({ options: [...customOptions, { text: 'bar', value: 'bar' }] })
-
-      wrapper.find('DropdownItem').should.have.lengthOf(5)
-      wrapper.find('DropdownItem').first().should.have.prop('value', 'a')
+      expect(getItems()).toHaveLength(5)
+      expect(getItemProps(getItem(0))).toHaveProperty('value', 'a')
     })
 
     it('calls onAddItem prop when clicking new value', () => {
-      const onAddItem = sandbox.spy()
-      const onChange = sandbox.spy()
-      const search = wrapperMount(
-        <Dropdown
-          allowAdditions
-          onAddItem={onAddItem}
-          onChange={onChange}
-          options={customOptions}
-          search
-          selection
-        />,
-      ).find('input.search')
-
-      search.simulate('change', { target: { value: 'boo' } })
-
-      wrapper.find('DropdownItem').first().simulate('click')
-
-      onChange.should.have.been.calledOnce()
-      onAddItem.should.have.been.calledOnce()
-      onAddItem.should.have.been.calledWithMatch({}, { value: 'boo' })
-      onAddItem.should.have.been.calledImmediatelyAfter(onChange)
-    })
-
-    it('calls onAddItem prop when pressing enter on new value', () => {
-      const onAddItem = sandbox.spy()
-      const onChange = sandbox.spy()
-
-      wrapperMount(
+      const onAddItem = vi.fn()
+      const onChange = vi.fn()
+      renderDropdown(
         <Dropdown
           allowAdditions
           onAddItem={onAddItem}
@@ -2727,26 +2677,56 @@ describe('Dropdown', () => {
           selection
         />,
       )
-      const search = wrapper.find('input.search')
 
-      search.simulate('change', { target: { value: 'boo' } })
-      search.simulate('keydown', { key: 'Enter' })
+      changeSearch('boo')
 
-      onChange.should.have.been.calledOnce()
-      onAddItem.should.have.been.calledOnce()
-      onAddItem.should.have.been.calledWithMatch({}, { value: 'boo' })
-      onAddItem.should.have.been.calledImmediatelyAfter(onChange)
+      click(getItem(0))
+
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onAddItem).toHaveBeenCalledTimes(1)
+      expect(onAddItem).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ value: 'boo' }),
+      )
+      // called immediately after onChange
+      expect(onAddItem.mock.invocationCallOrder[0]).toBe(onChange.mock.invocationCallOrder[0] + 1)
+    })
+
+    it('calls onAddItem prop when pressing enter on new value', () => {
+      const onAddItem = vi.fn()
+      const onChange = vi.fn()
+
+      renderDropdown(
+        <Dropdown
+          allowAdditions
+          onAddItem={onAddItem}
+          onChange={onChange}
+          options={customOptions}
+          search
+          selection
+        />,
+      )
+
+      changeSearch('boo')
+      keyDown(getSearchInput(), 'Enter')
+
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onAddItem).toHaveBeenCalledTimes(1)
+      expect(onAddItem).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ value: 'boo' }),
+      )
+      // called immediately after onChange
+      expect(onAddItem.mock.invocationCallOrder[0]).toBe(onChange.mock.invocationCallOrder[0] + 1)
     })
 
     it('clears value of the searchQuery when selection is only option', () => {
-      wrapperMount(<Dropdown options={customOptions} selection search allowAdditions />)
+      renderDropdown(<Dropdown options={customOptions} selection search allowAdditions />)
 
-      const search = wrapper.find('input.search')
+      changeSearch('boo')
+      keyDown(getSearchInput(), 'Enter')
 
-      search.simulate('change', { target: { value: 'boo' } })
-      search.simulate('keydown', { key: 'Enter' })
-
-      wrapper.find('input.search').should.have.value('')
+      expect(getSearchInput()).toHaveValue('')
     })
   })
 
@@ -2754,74 +2734,74 @@ describe('Dropdown', () => {
     it('renders a header when present', () => {
       const text = faker.hacker.phrase()
 
-      wrapperMount(<Dropdown options={options} header={text} />)
-        .find('.menu .header')
-        .should.contain.text(text)
+      renderDropdown(<Dropdown options={options} header={text} />)
+      expect(getDropdown().querySelector('.menu .header')).toHaveTextContent(text)
     })
     it('does not render a header when not present', () => {
-      wrapperMount(<Dropdown options={options} />).should.not.have.descendants('.menu .header')
+      renderDropdown(<Dropdown options={options} />)
+      expect(getDropdown().querySelector('.menu .header')).not.toBeInTheDocument()
     })
   })
 
   describe('value validations', () => {
     it('logs an error if dropdown is not multiple and value is array', () => {
       consoleUtil.disableOnce()
-      const spy = sandbox.spy(console, 'error')
+      const spy = vi.spyOn(console, 'error')
 
       const originalValue = _.pick(options, 'value')[0]
       const nextValue = _.castArray(_.pick(options, 'value')[1])
 
-      wrapperMount(<Dropdown options={options} value={originalValue} selection />)
-      wrapper.setProps({ value: nextValue })
+      renderDropdown(<Dropdown options={options} value={originalValue} selection />)
+      rerender(<Dropdown options={options} value={nextValue} selection />)
 
       const errorMessage =
         'Dropdown `value` must not be an array when `multiple` is not set.' +
         ' Either set `multiple={true}` or use a string or number value.'
 
-      spy.should.have.been.calledOnce()
-      spy.should.have.been.calledWithMatch(errorMessage)
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy.mock.calls[0][0]).toContain(errorMessage)
     })
 
     it('logs an error if dropdown is multiple and value not array', () => {
       consoleUtil.disableOnce()
-      const spy = sandbox.spy(console, 'error')
+      const spy = vi.spyOn(console, 'error')
 
       const originalValue = _.castArray(_.pick(options, 'value')[0])
       const nextValue = _.pick(options, 'value')[1]
 
-      wrapperMount(<Dropdown options={options} value={originalValue} selection multiple />)
-      wrapper.setProps({ value: nextValue })
+      renderDropdown(<Dropdown options={options} value={originalValue} selection multiple />)
+      rerender(<Dropdown options={options} value={nextValue} selection multiple />)
 
       const errorMessage =
         'Dropdown `value` must be an array when `multiple` is set.' +
         ` Received type: \`${Object.prototype.toString.call(nextValue)}\`.`
 
-      spy.should.have.been.calledOnce()
-      spy.should.have.been.calledWithMatch(errorMessage)
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy.mock.calls[0][0]).toContain(errorMessage)
     })
   })
 
   describe('selectOnNavigation', () => {
     it('is on by default', () => {
-      const onChange = sandbox.spy()
+      const onChange = vi.fn()
 
-      wrapperMount(
+      renderDropdown(
         <Dropdown options={options} defaultValue={options[0].value} onChange={onChange} />,
       )
 
       // open
-      wrapper.simulate('click')
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
+      click()
+      keyDown(getDropdown(), 'ArrowDown')
 
-      onChange.should.have.been.called()
-      wrapper.find('.item').at(1).should.have.className('active')
+      expect(onChange).toHaveBeenCalled()
+      expect(getItem(1)).toHaveClass('active')
     })
 
     it('does not change value when set to false', () => {
-      const onChange = sandbox.spy()
+      const onChange = vi.fn()
       const value = options[0].value
 
-      wrapperMount(
+      renderDropdown(
         <Dropdown
           options={options}
           defaultValue={value}
@@ -2831,73 +2811,69 @@ describe('Dropdown', () => {
       )
 
       // open
-      wrapper.simulate('click')
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
+      click()
+      keyDown(getDropdown(), 'ArrowDown')
 
-      onChange.should.not.have.been.called()
-      wrapper.find('.item').at(0).should.have.className('active')
+      expect(onChange).not.toHaveBeenCalled()
+      expect(getItem(0)).toHaveClass('active')
     })
   })
 
   describe('wrapSelection', () => {
     it("does not move up on arrow up when first item is selected when open and 'wrapSelection' is false", () => {
-      wrapperMount(<Dropdown options={options} selection wrapSelection={false} />)
+      renderDropdown(<Dropdown options={options} selection wrapSelection={false} />)
 
       // open
-      wrapper.simulate('click').find('DropdownItem').first().should.have.prop('selected', true)
+      click()
+      expect(getItem(0)).toHaveClass('selected')
 
       // arrow up
-      wrapper.simulate('keydown', { key: 'ArrowUp' })
+      keyDown(getDropdown(), 'ArrowUp')
 
       // selection should not move to last item
       // should keep on first instead
-      wrapper.find('DropdownItem').first().should.have.prop('selected', true)
-      wrapper
-        .find('DropdownItem')
-        .at(options.length - 1)
-        .should.have.prop('selected', false)
+      expect(getItem(0)).toHaveClass('selected')
+      expect(getItem(options.length - 1)).not.toHaveClass('selected')
     })
     it("does not move down on arrow down when last item is selected when open and 'wrapSelection' is false", () => {
-      wrapperMount(<Dropdown options={options} selection wrapSelection={false} />)
+      renderDropdown(<Dropdown options={options} selection wrapSelection={false} />)
 
       // open and make last item selected
-      wrapper.simulate('click')
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
+      click()
+      keyDown(getDropdown(), 'ArrowDown')
+      keyDown(getDropdown(), 'ArrowDown')
+      keyDown(getDropdown(), 'ArrowDown')
+      keyDown(getDropdown(), 'ArrowDown')
 
-      wrapper
-        .find('DropdownItem')
-        .at(options.length - 1)
-        .should.have.prop('selected', true)
+      expect(getItem(options.length - 1)).toHaveClass('selected')
 
       // selection should not move to first item, should keep on last instead
-      wrapper.simulate('keydown', { key: 'ArrowDown' })
-      wrapper.find('DropdownItem').at(0).should.have.prop('selected', false)
-      wrapper
-        .find('DropdownItem')
-        .at(options.length - 1)
-        .should.have.prop('selected', true)
+      keyDown(getDropdown(), 'ArrowDown')
+      expect(getItem(0)).not.toHaveClass('selected')
+      expect(getItem(options.length - 1)).toHaveClass('selected')
     })
   })
 
   describe('upward', () => {
     it('is false when there is enough space below', () => {
-      wrapperMount(<Dropdown options={options} />)
+      renderDropdown(<Dropdown options={options} />)
 
-      wrapper.simulate('click').should.not.have.className('upward')
+      click()
+      expect(getDropdown()).not.toHaveClass('upward')
     })
 
     it('is true when there is not enough space below', () => {
-      wrapperMount(
-        <Dropdown
-          options={options}
-          style={{ marginTop: document.documentElement.clientHeight - 50 }}
-        />,
-      )
+      // jsdom does not compute layout, so the geometry is mocked
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(100)
 
-      wrapper.simulate('click').should.have.className('upward')
+      renderDropdown(<Dropdown options={options} />)
+      vi.spyOn(getDropdown(), 'getBoundingClientRect').mockReturnValue({
+        height: 30,
+        top: 550,
+      })
+
+      click()
+      expect(getDropdown()).toHaveClass('upward')
     })
   })
 })

@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import ButtonContent from 'src/elements/Button/ButtonContent'
 import * as common from 'test/specs/commonTests'
 

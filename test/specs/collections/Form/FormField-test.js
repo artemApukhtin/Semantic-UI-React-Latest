@@ -1,8 +1,9 @@
+import { render } from '@testing-library/react'
 import faker from 'faker'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import Radio from 'src/addons/Radio/Radio'
-import Label from 'src/elements/Label/Label'
 import FormField from 'src/collections/Form/FormField'
 import { SUI } from 'src/lib'
 import Button from 'src/elements/Button/Button'
@@ -66,7 +67,9 @@ describe('FormField', () => {
       const controls = ['button', 'input', 'select', 'textarea']
 
       controls.forEach((control) => {
-        shallow(<FormField control={control} />).should.have.descendants(control)
+        const { container } = render(<FormField control={control} />)
+
+        expect(container.firstElementChild.querySelector(control)).toBeInTheDocument()
       })
     })
   })
@@ -124,16 +127,20 @@ describe('FormField', () => {
         { pointing: 'left', inDom: 'after' },
         { pointing: 'above', inDom: 'after' },
       ].forEach(({ pointing, inDom }) => {
-        const wrapper = shallow(
+        const { container } = render(
           <FormField
             control='input'
             error={{ content: faker.lorem.word(), pointing }}
             type='text'
           />,
         )
+        const field = container.firstElementChild
+        const label = field.children[inDom === 'before' ? 0 : 1]
+        const input = field.children[inDom === 'before' ? 1 : 0]
 
-        wrapper.childAt(inDom === 'before' ? 0 : 1).should.have.type(Label)
-        wrapper.childAt(inDom === 'before' ? 1 : 0).should.have.type('input')
+        expect(field.children).toHaveLength(2)
+        expect(label).toHaveClass('ui', 'label', pointing, 'pointing')
+        expect(input.tagName).toBe('INPUT')
       })
     })
   })
@@ -141,134 +148,135 @@ describe('FormField', () => {
   describe('label', () => {
     it('wraps html checkbox inputs', () => {
       const text = faker.hacker.phrase()
-      const label = shallow(<FormField control='input' label={text} type='checkbox' />).find(
-        'label',
-      )
+      const { container } = render(<FormField control='input' label={text} type='checkbox' />)
+      const label = container.querySelector('label')
 
-      label.childAt(0).should.have.tagName('input')
-      label.should.contain.text(text)
+      expect(label.firstElementChild.tagName).toBe('INPUT')
+      expect(label.firstElementChild).toHaveAttribute('type', 'checkbox')
+      expect(label).toHaveTextContent(text)
     })
 
     it('wraps html radio inputs', () => {
       const text = faker.hacker.phrase()
-      const label = shallow(<FormField control='input' label={text} type='radio' />).find('label')
+      const { container } = render(<FormField control='input' label={text} type='radio' />)
+      const label = container.querySelector('label')
 
-      label.childAt(0).should.have.tagName('input')
-      label.should.contain.text(text)
+      expect(label.firstElementChild.tagName).toBe('INPUT')
+      expect(label.firstElementChild).toHaveAttribute('type', 'radio')
+      expect(label).toHaveTextContent(text)
     })
 
     it('is passed to Checkbox controls', () => {
       const text = faker.hacker.phrase()
+      const { container } = render(<FormField control={Checkbox} label={text} />)
 
-      shallow(<FormField control={Checkbox} label={text} />)
-        .find('Checkbox')
-        .should.have.prop('label', text)
+      expect(container.querySelector('.ui.checkbox > label').textContent).toBe(text)
     })
 
     it('is passed to Radio controls', () => {
       const text = faker.hacker.phrase()
+      const { container } = render(<FormField control={Radio} label={text} />)
 
-      shallow(<FormField control={Radio} label={text} />)
-        .find('Radio')
-        .should.have.prop('label', text)
+      expect(container.querySelector('.ui.radio.checkbox > label').textContent).toBe(text)
     })
 
     it('is sibling to text inputs', () => {
       const text = faker.hacker.phrase()
-      const wrapper = shallow(<FormField control='input' label={text} type='text' />)
+      const { container } = render(<FormField control='input' label={text} type='text' />)
+      const field = container.firstElementChild
 
-      wrapper.childAt(0).should.have.tagName('label')
-      wrapper.childAt(0).should.contain.text(text)
-      wrapper.childAt(1).should.have.tagName('input')
+      expect(field.children[0].tagName).toBe('LABEL')
+      expect(field.children[0]).toHaveTextContent(text)
+      expect(field.children[1].tagName).toBe('INPUT')
     })
   })
 
   describe('disabled', () => {
     it('is not set by default', () => {
-      const wrapper = shallow(<FormField control='input' />)
-      const input = wrapper.find('input')
+      const { container } = render(<FormField control='input' />)
+      const inputs = container.querySelectorAll('input')
 
-      wrapper.should.have.exactly(1).descendants('input')
-      input.should.not.have.prop('disabled')
+      expect(inputs).toHaveLength(1)
+      expect(inputs[0]).not.toHaveAttribute('disabled')
     })
     it('is passed to the control', () => {
-      const wrapper = shallow(<FormField control='input' disabled />)
-      const input = wrapper.find('input')
+      const { container } = render(<FormField control='input' disabled />)
+      const inputs = container.querySelectorAll('input')
 
-      wrapper.should.have.exactly(1).descendants('input')
-      input.should.have.prop('disabled', true)
+      expect(inputs).toHaveLength(1)
+      expect(inputs[0]).toBeDisabled()
     })
   })
 
   describe('required', () => {
     it('is not set by default', () => {
-      const wrapper = shallow(<FormField control='input' />)
-      const input = wrapper.find('input')
+      const { container } = render(<FormField control='input' />)
+      const inputs = container.querySelectorAll('input')
 
-      wrapper.should.have.exactly(1).descendants('input')
-      input.should.not.have.prop('required')
+      expect(inputs).toHaveLength(1)
+      expect(inputs[0]).not.toHaveAttribute('required')
     })
     it('is passed to the control', () => {
-      const wrapper = shallow(<FormField control='input' required />)
-      const input = wrapper.find('input')
+      const { container } = render(<FormField control='input' required />)
+      const inputs = container.querySelectorAll('input')
 
-      wrapper.should.have.exactly(1).descendants('input')
-      input.should.have.prop('required', true)
+      expect(inputs).toHaveLength(1)
+      expect(inputs[0]).toBeRequired()
     })
   })
 
   describe('content', () => {
     it('is not set by default', () => {
-      const wrapper = shallow(<FormField control={Button} />)
-      const button = wrapper.find('Button')
+      const { container } = render(<FormField control={Button} />)
+      const buttons = container.querySelectorAll('button.ui.button')
 
-      wrapper.should.have.exactly(1).descendants('Button')
-      button.should.not.have.prop('content')
+      expect(buttons).toHaveLength(1)
+      expect(buttons[0]).toBeEmptyDOMElement()
     })
     it('is passed to the control', () => {
-      const wrapper = shallow(<FormField control={Button} content='Click Me' />)
-      const button = wrapper.find('Button')
+      const { container } = render(<FormField control={Button} content='Click Me' />)
+      const buttons = container.querySelectorAll('button.ui.button')
 
-      wrapper.should.have.exactly(1).descendants('Button')
-      button.should.have.prop('content', 'Click Me')
+      expect(buttons).toHaveLength(1)
+      expect(buttons[0].textContent).toBe('Click Me')
     })
   })
 
   describe('id', () => {
     it('is set when content is provided', () => {
-      const wrapper = mount(<FormField content='content' id='testId' />)
-      const fieldId = wrapper.getDOMNode().getAttribute('id')
-      expect(fieldId).to.equal('testId')
+      const { container } = render(<FormField content='content' id='testId' />)
+      const fieldId = container.firstElementChild.getAttribute('id')
+      expect(fieldId).toBe('testId')
     })
     it('is set when have child elements', () => {
-      const wrapper = mount(
+      const { container } = render(
         <FormField id='testId'>
           <input />
         </FormField>,
       )
-      const fieldId = wrapper.getDOMNode().getAttribute('id')
-      expect(fieldId).to.equal('testId')
+      const fieldId = container.firstElementChild.getAttribute('id')
+      expect(fieldId).toBe('testId')
     })
   })
 
   describe('aria-invalid', () => {
     it('is not set by default', () => {
-      shallow(<FormField control='input' />)
-        .find('input')
-        .should.not.have.prop('aria-invalid')
+      const { container } = render(<FormField control='input' />)
+
+      expect(container.querySelector('input')).not.toHaveAttribute('aria-invalid')
     })
     it('is not set when error is false', () => {
-      shallow(<FormField control='input' error={false} />)
-        .find('input')
-        .should.not.have.prop('aria-invalid')
+      const { container } = render(<FormField control='input' error={false} />)
+
+      expect(container.querySelector('input')).not.toHaveAttribute('aria-invalid')
     })
     it('is set when error is true', () => {
-      shallow(<FormField control='input' error />)
-        .find('input')
-        .should.have.prop('aria-invalid', true)
+      const { container } = render(<FormField control='input' error />)
+
+      expect(container.querySelector('input')).toHaveAttribute('aria-invalid', 'true')
     })
     it('is is set when error object is provided', () => {
-      shallow(
+      const { container } = render(
         <FormField
           control='input'
           error={{
@@ -277,8 +285,8 @@ describe('FormField', () => {
           }}
         />,
       )
-        .find('input')
-        .should.have.prop('aria-invalid', true)
+
+      expect(container.querySelector('input')).toHaveAttribute('aria-invalid', 'true')
     })
   })
 })

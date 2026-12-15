@@ -1,6 +1,8 @@
+import { fireEvent, render } from '@testing-library/react'
 import _ from 'lodash'
 import faker from 'faker'
 import React from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { htmlInputAttrs } from 'src/lib'
 import Search from 'src/modules/Search'
@@ -8,24 +10,29 @@ import SearchCategory from 'src/modules/Search/SearchCategory'
 import SearchResult from 'src/modules/Search/SearchResult'
 import SearchResults from 'src/modules/Search/SearchResults'
 import * as common from 'test/specs/commonTests'
-import { consoleUtil, domEvent, sandbox } from 'test/utils'
+import { consoleUtil, domEvent } from 'test/utils'
 
-let attachTo
+let container
 let options
-let wrapper
 
 // ----------------------------------------
-// Wrapper
+// Render
 // ----------------------------------------
-// we need to unmount the search after every test to ensure all event listeners are cleaned up
-// wrap the render methods to update a global wrapper that is unmounted after each test
-const wrapperMount = (node, opts) => {
-  attachTo = document.createElement('div')
-  document.body.appendChild(attachTo)
+// RTL unmounts the search after every test, this ensures all event listeners are cleaned up
+const renderSearch = (node) => {
+  const utils = render(node)
+  container = utils.container
 
-  wrapper = mount(node, { ...opts, attachTo })
-  return wrapper
+  return utils
 }
+
+const getSearch = () => container.firstElementChild
+const getInput = () => getSearch().querySelector('input')
+// Heads up! Categories also render a "div.results", the results menu is a direct child
+const getResultsMenu = () =>
+  _.find(getSearch().children, (child) => child.classList.contains('results'))
+const getResults = () => getSearch().querySelectorAll('.result')
+const getCategories = () => getSearch().querySelectorAll('.category')
 
 // ----------------------------------------
 // Options
@@ -42,37 +49,27 @@ const getOptions = (count = 5) =>
 // Common Assertions
 // -------------------------------
 const searchResultsIsClosed = () => {
-  const menu = wrapper.find('SearchResults')
-  wrapper.should.not.have.className('visible')
-  menu.should.not.have.className('visible')
+  expect(getSearch()).not.toHaveClass('visible')
+  expect(getResultsMenu()).not.toHaveClass('visible')
 }
 
 const searchResultsIsOpen = () => {
-  const menu = wrapper.find('SearchResults')
-  wrapper.should.have.className('active')
-  wrapper.should.have.className('visible')
-  menu.should.have.className('visible')
+  expect(getSearch()).toHaveClass('active')
+  expect(getSearch()).toHaveClass('visible')
+  expect(getResultsMenu()).toHaveClass('visible')
 }
 
 // ----------------------------------------
 // Helpers
 // ----------------------------------------
 const openSearchResults = () => {
-  wrapper.simulate('focus')
+  fireEvent.focus(getSearch())
 }
-
-const nativeEvent = { nativeEvent: { stopImmediatePropagation: _.noop } }
 
 describe('Search', () => {
   beforeEach(() => {
-    attachTo = undefined
-    wrapper = undefined
+    container = undefined
     options = getOptions()
-  })
-
-  afterEach(() => {
-    if (wrapper && wrapper.unmount) wrapper.unmount()
-    if (attachTo) document.body.removeChild(attachTo)
   })
 
   common.isConformant(Search)
@@ -85,64 +82,66 @@ describe('Search', () => {
   common.propKeyOnlyToClassName(Search, 'loading')
 
   it('closes on blur', () => {
-    wrapperMount(<Search results={options} minCharacters={0} />)
+    renderSearch(<Search results={options} minCharacters={0} />)
 
     openSearchResults()
 
     searchResultsIsOpen()
-    wrapper.simulate('blur')
+    fireEvent.blur(getSearch())
     searchResultsIsClosed()
   })
 
   it('opens on focus', () => {
-    wrapperMount(<Search results={options} minCharacters={0} />)
+    renderSearch(<Search results={options} minCharacters={0} />)
 
     searchResultsIsClosed()
-    wrapper.simulate('focus')
+    fireEvent.focus(getSearch())
     searchResultsIsOpen()
   })
 
   describe('isMouseDown', () => {
     it('tracks when the mouse is down', () => {
       // To understand this test please check componentDidUpdate() on Search component
-      wrapperMount(<Search minCharacters={0} />)
+      renderSearch(<Search minCharacters={0} />)
       searchResultsIsClosed()
 
       // When ".isMouseDown === false" a focus event will not open Search results
-      wrapper.simulate('mousedown')
-      wrapper.simulate('focus')
+      fireEvent.mouseDown(getSearch())
+      fireEvent.focus(getSearch())
       searchResultsIsClosed()
 
       // Reset to default component state
-      wrapper.simulate('blur')
+      fireEvent.blur(getSearch())
       domEvent.mouseUp(document.body)
 
       // When ".isMouseDown === true" a focus event will open Search results
-      wrapper.simulate('focus')
+      fireEvent.focus(getSearch())
       searchResultsIsOpen()
     })
   })
 
   describe('icon', () => {
     it('defaults to a search icon', () => {
-      wrapperMount(<Search />).should.contain.descendants('.search.icon')
+      renderSearch(<Search />)
+
+      expect(getSearch().querySelector('.search.icon')).toBeInTheDocument()
     })
   })
 
   describe('active item', () => {
     it('defaults to no result active', () => {
-      wrapperMount(<Search results={options} minCharacters={0} />).should.not.contain.descendants(
-        '.result.active',
-      )
+      renderSearch(<Search results={options} minCharacters={0} />)
+
+      expect(getResults()).toHaveLength(options.length)
+      expect(getSearch().querySelector('.result.active')).not.toBeInTheDocument()
     })
     it('defaults to the first item with selectFirstResult', () => {
-      wrapperMount(<Search results={options} minCharacters={0} selectFirstResult />)
-        .find('SearchResult')
-        .first()
-        .should.have.prop('active', true)
+      renderSearch(<Search results={options} minCharacters={0} selectFirstResult />)
+
+      expect(getResults()[0]).toHaveClass('active')
     })
     it('moves down on arrow down when open', () => {
-      wrapperMount(<Search results={options} minCharacters={0} selectFirstResult />)
+      renderSearch(<Search results={options} minCharacters={0} selectFirstResult />)
 
       // open
       openSearchResults()
@@ -150,15 +149,13 @@ describe('Search', () => {
 
       // arrow to second
       domEvent.keyDown(document, { key: 'ArrowDown' })
-      wrapper.update()
 
       // selection moved to second item
-      wrapper.find('SearchResult').first().should.have.prop('active', false)
-
-      wrapper.find('SearchResult').at(1).should.have.prop('active', true)
+      expect(getResults()[0]).not.toHaveClass('active')
+      expect(getResults()[1]).toHaveClass('active')
     })
     it('moves up on arrow up when open', () => {
-      wrapperMount(<Search results={options} minCharacters={0} />)
+      renderSearch(<Search results={options} minCharacters={0} />)
 
       // open
       openSearchResults()
@@ -166,21 +163,16 @@ describe('Search', () => {
 
       // arrow up
       domEvent.keyDown(document, { key: 'ArrowUp' })
-      wrapper.update()
 
       // selection moved to last item
-      wrapper.find('SearchResult').first().should.have.prop('active', false)
-
-      wrapper
-        .find('SearchResult')
-        .at(options.length - 1)
-        .should.have.prop('active', true)
+      expect(getResults()[0]).not.toHaveClass('active')
+      expect(getResults()[options.length - 1]).toHaveClass('active')
     })
     it('scrolls the selected item into view', () => {
       // get enough options to make the menu scrollable
       const opts = getOptions(20)
 
-      wrapperMount(<Search results={opts} minCharacters={0} selectFirstResult />)
+      renderSearch(<Search results={opts} minCharacters={0} selectFirstResult />)
 
       openSearchResults()
       searchResultsIsOpen()
@@ -195,19 +187,20 @@ describe('Search', () => {
       //
 
       // make sure first item is selected
-      wrapper.find('.result.active').should.contain.text(opts[0].title)
+      expect(getSearch().querySelector('.result.active')).toHaveTextContent(opts[0].title)
 
       // wrap selection to last item
       domEvent.keyDown(document, { key: 'ArrowUp' })
 
       // make sure last item is selected
-      wrapper.find('.result.active').should.contain.text(_.tail(opts).title)
+      expect(getSearch().querySelector('.result.active')).toHaveTextContent(_.last(opts).title)
 
       // menu should be completely scrolled to the bottom
       const isMenuScrolledToBottom = menu.scrollTop + menu.clientHeight === menu.scrollHeight
-      isMenuScrolledToBottom.should.be.true(
+      expect(
+        isMenuScrolledToBottom,
         'When the last item in the list was selected, SearchResults did not scroll to bottom.',
-      )
+      ).toBe(true)
 
       //
       // Scrolls back to top
@@ -217,18 +210,19 @@ describe('Search', () => {
       domEvent.keyDown(document, { key: 'ArrowDown' })
 
       // make sure first item is selected
-      wrapper.find('.result.active').should.contain.text(opts[0].title)
+      expect(getSearch().querySelector('.result.active')).toHaveTextContent(opts[0].title)
 
       // Note: For some reason the first item's offsetTop is not 0 so we need
       // to find the item's offsetTop and ensure it's at the top.
       const selectedItem = document.querySelector('.ui.search .results.visible .result.active')
       const isMenuScrolledToTop = menu.scrollTop === selectedItem.offsetTop
-      isMenuScrolledToTop.should.be.true(
+      expect(
+        isMenuScrolledToTop,
         'When the first item in the list was selected, SearchResults did not scroll to top.',
-      )
+      ).toBe(true)
     })
     it('closes the menu', () => {
-      wrapperMount(<Search results={options} minCharacters={0} selectFirstResult />)
+      renderSearch(<Search results={options} minCharacters={0} selectFirstResult />)
 
       openSearchResults()
       searchResultsIsOpen()
@@ -238,12 +232,12 @@ describe('Search', () => {
       searchResultsIsClosed()
     })
     it('uses custom renderer', () => {
-      const resultSpy = sandbox.spy(() => <div className='custom-result' />)
-      wrapperMount(<Search results={options} minCharacters={0} resultRenderer={resultSpy} />)
+      const resultSpy = vi.fn(() => <div className='custom-result' />)
+      renderSearch(<Search results={options} minCharacters={0} resultRenderer={resultSpy} />)
 
-      resultSpy.should.have.been.called.exactly(options.length)
+      expect(resultSpy).toHaveBeenCalledTimes(options.length)
 
-      wrapper.should.contain.descendants('.result .custom-result')
+      expect(getSearch().querySelector('.result .custom-result')).toBeInTheDocument()
     })
   })
 
@@ -263,16 +257,16 @@ describe('Search', () => {
     }, {})
 
     it('defaults to the first item with selectFirstResult', () => {
-      wrapperMount(
+      renderSearch(
         <Search results={categoryOptions} category minCharacters={0} selectFirstResult />,
       )
 
-      wrapper.find('SearchCategory').first().should.have.prop('active', true)
+      expect(getCategories()[0]).toHaveClass('active')
 
-      wrapper.find('SearchResult').first().should.have.prop('active', true)
+      expect(getResults()[0]).toHaveClass('active')
     })
     it('moves down on arrow down when open', () => {
-      wrapperMount(
+      renderSearch(
         <Search results={categoryOptions} category minCharacters={0} selectFirstResult />,
       )
 
@@ -282,19 +276,18 @@ describe('Search', () => {
 
       // arrow to new category
       _.times(categoryResultsLength, () => domEvent.keyDown(document, { key: 'ArrowDown' }))
-      wrapper.update()
 
       // selection moved to second item
-      wrapper.find('SearchCategory').first().should.have.prop('active', false)
+      expect(getCategories()[0]).not.toHaveClass('active')
 
-      wrapper.find('SearchResult').first().should.have.prop('active', false)
+      expect(getResults()[0]).not.toHaveClass('active')
 
-      wrapper.find('SearchCategory').at(1).should.have.prop('active', true)
+      expect(getCategories()[1]).toHaveClass('active')
 
-      wrapper.find('SearchResult').at(categoryResultsLength).should.have.prop('active', true)
+      expect(getResults()[categoryResultsLength]).toHaveClass('active')
     })
     it('moves up on arrow up when open', () => {
-      wrapperMount(<Search results={categoryOptions} category minCharacters={0} />)
+      renderSearch(<Search results={categoryOptions} category minCharacters={0} />)
 
       // open
       openSearchResults()
@@ -302,27 +295,20 @@ describe('Search', () => {
 
       // arrow up
       domEvent.keyDown(document, { key: 'ArrowUp' })
-      wrapper.update()
 
       // selection moved to last item
-      wrapper.find('SearchCategory').first().should.have.prop('active', false)
+      expect(getCategories()[0]).not.toHaveClass('active')
 
-      wrapper.find('SearchResult').first().should.have.prop('active', false)
+      expect(getResults()[0]).not.toHaveClass('active')
 
-      wrapper
-        .find('SearchCategory')
-        .at(categoryLength - 1)
-        .should.have.prop('active', true)
+      expect(getCategories()[categoryLength - 1]).toHaveClass('active')
 
-      wrapper
-        .find('SearchResult')
-        .at(categoryLength * categoryResultsLength - 1)
-        .should.have.prop('active', true)
+      expect(getResults()[categoryLength * categoryResultsLength - 1]).toHaveClass('active')
     })
     it('uses custom renderer', () => {
-      const categorySpy = sandbox.spy(() => <div className='custom-category' />)
-      const resultSpy = sandbox.spy(() => <div className='custom-result' />)
-      wrapperMount(
+      const categorySpy = vi.fn(() => <div className='custom-category' />)
+      const resultSpy = vi.fn(() => <div className='custom-result' />)
+      renderSearch(
         <Search
           results={categoryOptions}
           category
@@ -332,19 +318,20 @@ describe('Search', () => {
         />,
       )
 
-      categorySpy.should.have.been.called.exactly(categoryLength + 1)
-      resultSpy.should.have.been.called.exactly(categoryLength * categoryResultsLength)
+      // one call per category
+      expect(categorySpy).toHaveBeenCalledTimes(categoryLength)
+      expect(resultSpy).toHaveBeenCalledTimes(categoryLength * categoryResultsLength)
 
-      wrapper.should.contain.descendants('.category .name .custom-category')
-      wrapper.should.contain.descendants('.result .custom-result')
+      expect(getSearch().querySelector('.category .name .custom-category')).toBeInTheDocument()
+      expect(getSearch().querySelector('.result .custom-result')).toBeInTheDocument()
     })
     it('uses default noResultsMessage', () => {
-      wrapperMount(<Search results={[]} category minCharacters={0} />)
+      renderSearch(<Search results={[]} category minCharacters={0} />)
 
-      wrapper.find('.message.empty').should.have.text('No results found.')
+      expect(getSearch().querySelector('.message.empty').textContent).toBe('No results found.')
     })
     it('closes the menu', () => {
-      wrapperMount(
+      renderSearch(
         <Search results={categoryOptions} category minCharacters={0} selectFirstResult />,
       )
 
@@ -362,71 +349,74 @@ describe('Search', () => {
       const initialValue = faker.hacker.noun()
       const nextValue = faker.hacker.noun()
 
-      wrapperMount(<Search results={options} minCharacters={0} value={initialValue} />)
-        .find('.prompt')
-        .should.have.value(initialValue)
+      const { rerender } = renderSearch(
+        <Search results={options} minCharacters={0} value={initialValue} />,
+      )
+      expect(getSearch().querySelector('input.prompt')).toHaveValue(initialValue)
 
-      wrapper.setProps({ value: nextValue }).find('.prompt').should.have.value(nextValue)
+      rerender(<Search results={options} minCharacters={0} value={nextValue} />)
+      expect(getSearch().querySelector('input.prompt')).toHaveValue(nextValue)
     })
   })
 
   describe('results menu', () => {
     it('opens after min characters', () => {
       const title = options[0].title
-      wrapperMount(<Search results={options} minCharacters={2} />).simulate('focus')
+      renderSearch(<Search results={options} minCharacters={2} />)
+      fireEvent.focus(getSearch())
 
       searchResultsIsClosed()
 
-      wrapper.find('input.prompt').simulate('change', { target: { value: title.slice(0, 1) } })
+      fireEvent.change(getInput(), { target: { value: title.slice(0, 1) } })
       searchResultsIsClosed()
 
-      wrapper.find('input.prompt').simulate('change', { target: { value: title.slice(0, 2) } })
+      fireEvent.change(getInput(), { target: { value: title.slice(0, 2) } })
       searchResultsIsOpen()
     })
 
     it('opens (and remains open) when clicking the input', () => {
-      wrapperMount(<Search results={options} minCharacters={0} />)
+      renderSearch(<Search results={options} minCharacters={0} />)
 
-      const prompt = wrapper.find('input.prompt')
+      const prompt = getSearch().querySelector('input.prompt')
 
-      prompt.simulate('click', nativeEvent)
+      fireEvent.click(prompt)
       searchResultsIsOpen()
 
       // Stays open after multiple clicks on the input
-      prompt.simulate('click', nativeEvent)
+      fireEvent.click(prompt)
       searchResultsIsOpen()
     })
 
     it('closes on menu item click', () => {
-      wrapperMount(<Search results={options} minCharacters={0} />)
-      const item = wrapper.find('SearchResult').at(_.random(options.length - 1))
+      renderSearch(<Search results={options} minCharacters={0} />)
+      const item = getResults()[_.random(options.length - 1)]
 
       // open
       openSearchResults()
       searchResultsIsOpen()
 
       // select item
-      item.simulate('click', nativeEvent)
+      fireEvent.click(item)
       searchResultsIsClosed()
     })
 
     it('blurs after menu item click (mousedown)', () => {
-      wrapperMount(<Search results={options} minCharacters={0} />)
-      const item = wrapper.find('SearchResult').at(_.random(options.length - 1))
+      renderSearch(<Search results={options} minCharacters={0} />)
+      const item = getResults()[_.random(options.length - 1)]
 
       // open
       openSearchResults()
       searchResultsIsOpen()
 
       // select item
-      item.simulate('mousedown')
+      fireEvent.mouseDown(item)
       searchResultsIsOpen()
-      item.simulate('click', nativeEvent)
+      fireEvent.click(item)
       searchResultsIsClosed()
     })
 
     it('closes on click outside', () => {
-      wrapperMount(<Search results={options} minCharacters={0} />)
+      renderSearch(<Search results={options} minCharacters={0} />)
 
       // open
       openSearchResults()
@@ -438,7 +428,7 @@ describe('Search', () => {
     })
 
     it('closes on esc key', () => {
-      wrapperMount(<Search results={options} minCharacters={0} />)
+      renderSearch(<Search results={options} minCharacters={0} />)
 
       // open
       openSearchResults()
@@ -452,97 +442,105 @@ describe('Search', () => {
 
   describe('open', () => {
     it('defaultOpen opens the menu when true', () => {
-      wrapperMount(<Search results={options} minCharacters={0} defaultOpen />)
+      renderSearch(<Search results={options} minCharacters={0} defaultOpen />)
       searchResultsIsOpen()
     })
     it('defaultOpen stays open on focus', () => {
-      wrapperMount(<Search results={options} minCharacters={0} defaultOpen />)
-      wrapper.simulate('focus')
+      renderSearch(<Search results={options} minCharacters={0} defaultOpen />)
+      fireEvent.focus(getSearch())
       searchResultsIsOpen()
     })
     it('defaultOpen closes the menu when false', () => {
-      wrapperMount(<Search results={options} minCharacters={0} defaultOpen={false} />)
+      renderSearch(<Search results={options} minCharacters={0} defaultOpen={false} />)
       searchResultsIsClosed()
     })
     it('opens the menu when true', () => {
-      wrapperMount(<Search results={options} minCharacters={0} open />)
+      renderSearch(<Search results={options} minCharacters={0} open />)
       searchResultsIsOpen()
     })
     it('closes the menu when false', () => {
-      wrapperMount(<Search results={options} minCharacters={0} open={false} />)
+      renderSearch(<Search results={options} minCharacters={0} open={false} />)
       searchResultsIsClosed()
     })
     it('closes the menu when toggled from true to false', () => {
-      wrapperMount(<Search results={options} minCharacters={0} open />).setProps({ open: false })
+      const { rerender } = renderSearch(<Search results={options} minCharacters={0} open />)
+      rerender(<Search results={options} minCharacters={0} open={false} />)
       searchResultsIsClosed()
     })
     it('opens the menu when toggled from false to true', () => {
-      wrapperMount(<Search results={options} minCharacters={0} open={false} />).setProps({
-        open: true,
-      })
+      const { rerender } = renderSearch(<Search results={options} minCharacters={0} open={false} />)
+      rerender(<Search results={options} minCharacters={0} open />)
       searchResultsIsOpen()
     })
   })
 
   describe('onBlur', () => {
     it('is called with (event, data) on search input blur', () => {
-      const onBlur = sandbox.spy()
-      wrapperMount(<Search results={options} onBlur={onBlur} />).simulate('blur', nativeEvent)
+      const onBlur = vi.fn()
+      renderSearch(<Search results={options} onBlur={onBlur} />)
+      fireEvent.blur(getSearch())
 
-      onBlur.should.have.been.calledOnce()
-      onBlur.should.have.been.calledWithMatch(nativeEvent, { onBlur, results: options })
+      expect(onBlur).toHaveBeenCalledTimes(1)
+      expect(onBlur).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'blur' }),
+        expect.objectContaining({ onBlur, results: options }),
+      )
     })
 
     it('is not called on an item click', () => {
-      const onBlur = sandbox.spy()
-      wrapperMount(<Search results={options} onBlur={onBlur} />)
+      const onBlur = vi.fn()
+      renderSearch(<Search results={options} onBlur={onBlur} />)
 
       openSearchResults()
-      wrapper.find('SearchResult').at('0').simulate('click', nativeEvent)
-      onBlur.should.have.not.been.called()
+      fireEvent.click(getResults()[0])
+      expect(onBlur).not.toHaveBeenCalled()
     })
   })
 
   describe('onFocus', () => {
     it('is called with (event, data) on search input focus', () => {
-      const onFocus = sandbox.spy()
-      wrapperMount(<Search results={options} onFocus={onFocus} />).simulate('focus', nativeEvent)
+      const onFocus = vi.fn()
+      renderSearch(<Search results={options} onFocus={onFocus} />)
+      fireEvent.focus(getSearch())
 
-      onFocus.should.have.been.calledOnce()
-      onFocus.should.have.been.calledWithMatch(nativeEvent, { onFocus, results: options })
+      expect(onFocus).toHaveBeenCalledTimes(1)
+      expect(onFocus).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'focus' }),
+        expect.objectContaining({ onFocus, results: options }),
+      )
     })
   })
 
   describe('onResultSelect', () => {
     let spy
     beforeEach(() => {
-      spy = sandbox.spy()
+      spy = vi.fn()
     })
 
     it('is called with event and value on item click', () => {
       const randomIndex = _.random(options.length - 1)
       const randomResult = options[randomIndex]
-      wrapperMount(<Search results={options} minCharacters={0} onResultSelect={spy} />)
+      renderSearch(<Search results={options} minCharacters={0} onResultSelect={spy} />)
 
       // open
       openSearchResults()
       searchResultsIsOpen()
 
-      wrapper.find('SearchResult').at(randomIndex).simulate('click', nativeEvent)
+      fireEvent.click(getResults()[randomIndex])
 
-      spy.should.have.been.calledOnce()
-      spy.should.have.been.calledWithMatch(
-        {},
-        {
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
           minCharacters: 0,
           result: randomResult,
           results: options,
-        },
+        }),
       )
     })
     it('is called with event and value when pressing enter on a selected item', () => {
       const firstResult = options[0]
-      wrapperMount(
+      renderSearch(
         <Search results={options} minCharacters={0} onResultSelect={spy} selectFirstResult />,
       )
 
@@ -552,56 +550,60 @@ describe('Search', () => {
 
       domEvent.keyDown(document, { key: 'Enter' })
 
-      spy.should.have.been.calledOnce()
-      spy.should.have.been.calledWithMatch({}, { result: firstResult })
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ result: firstResult }),
+      )
     })
     it('is not called when updating the value prop', () => {
       const value = _.sample(options).title
       const next = _.sample(_.without(options, value)).title
 
-      wrapperMount(
+      const { rerender } = renderSearch(
         <Search results={options} minCharacters={0} value={value} onResultSelect={spy} />,
-      ).setProps({ value: next })
+      )
+      rerender(<Search results={options} minCharacters={0} value={next} onResultSelect={spy} />)
 
-      spy.should.not.have.been.called()
+      expect(spy).not.toHaveBeenCalled()
     })
     it('does not call onResultSelect on query change', () => {
-      const onResultSelectSpy = sandbox.spy()
-      wrapperMount(
+      const onResultSelectSpy = vi.fn()
+      renderSearch(
         <Search results={options} minCharacters={0} onResultSelect={onResultSelectSpy} />,
       )
 
       // simulate search
-      wrapper.find('input.prompt').simulate('change', { target: { value: faker.hacker.noun() } })
+      fireEvent.change(getInput(), { target: { value: faker.hacker.noun() } })
 
-      onResultSelectSpy.should.not.have.been.called()
+      expect(onResultSelectSpy).not.toHaveBeenCalled()
     })
   })
 
   describe('onSearchChange', () => {
     it('is called with (event, value) on search input change', () => {
-      const spy = sandbox.spy()
-      wrapperMount(<Search results={options} minCharacters={0} onSearchChange={spy} />)
-        .find('input.prompt')
-        .simulate('change', { target: { value: 'a' }, stopPropagation: _.noop })
+      const spy = vi.fn()
+      renderSearch(<Search results={options} minCharacters={0} onSearchChange={spy} />)
+      fireEvent.change(getSearch().querySelector('input.prompt'), { target: { value: 'a' } })
 
-      spy.should.have.been.calledOnce()
-      spy.should.have.been.calledWithMatch(
-        { target: { value: 'a' } },
-        {
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'change' }),
+        expect.objectContaining({
           minCharacters: 0,
           results: options,
           value: 'a',
-        },
+        }),
       )
+      expect(spy.mock.calls[0][0].target).toHaveProperty('value', 'a')
     })
   })
 
   describe('onSearchChange', () => {
     it('is called with (event, data) when the active selection index is changed', () => {
-      const onSelectionChange = sandbox.spy()
+      const onSelectionChange = vi.fn()
 
-      wrapperMount(
+      renderSearch(
         <Search
           minCharacters={0}
           onSelectionChange={onSelectionChange}
@@ -612,23 +614,33 @@ describe('Search', () => {
       openSearchResults()
       domEvent.keyDown(document, { key: 'ArrowDown' })
 
-      onSelectionChange.should.have.been.calledOnce()
-      onSelectionChange.should.have.been.calledWithMatch(
-        {},
-        {
+      expect(onSelectionChange).toHaveBeenCalledTimes(1)
+      expect(onSelectionChange).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
           minCharacters: 0,
           result: options[1],
           results: options,
-        },
+        }),
       )
     })
   })
 
   describe('results prop', () => {
     it('adds the onClick handler to all items', () => {
-      wrapperMount(<Search results={options} minCharacters={0} />)
-        .find('SearchResult')
-        .everyWhere((item) => item.should.have.prop('onClick'))
+      const onResultSelect = vi.fn()
+      renderSearch(<Search results={options} minCharacters={0} onResultSelect={onResultSelect} />)
+
+      // every item handles clicks: a click selects the corresponding result
+      _.forEach(getResults(), (item, index) => {
+        fireEvent.click(item)
+
+        expect(onResultSelect).toHaveBeenLastCalledWith(
+          expect.anything(),
+          expect.objectContaining({ result: options[index] }),
+        )
+      })
+      expect(onResultSelect).toHaveBeenCalledTimes(options.length)
     })
 
     // TODO: find out how to enable this test
@@ -659,18 +671,18 @@ describe('Search', () => {
         { title: 'cadabra', description: 'cadabra' },
         { title: 'bang', description: 'bang' },
       ]
-      wrapperMount(<Search results={customOptions} />).find('input.prompt')
+      const { rerender } = renderSearch(<Search results={customOptions} />)
 
-      wrapper.find('SearchResult').should.have.lengthOf(3)
+      expect(getResults()).toHaveLength(3)
 
-      wrapper.setProps({ results: [...customOptions, { title: 'bar', description: 'bar' }] })
+      rerender(<Search results={[...customOptions, { title: 'bar', description: 'bar' }]} />)
 
-      wrapper.find('SearchResult').should.have.lengthOf(4)
+      expect(getResults()).toHaveLength(4)
 
-      const newItem = wrapper.find('SearchResult').last()
+      const newItem = _.last(getResults())
 
-      newItem.should.have.prop('title', 'bar')
-      newItem.should.have.prop('description', 'bar')
+      expect(newItem.querySelector('.title').textContent).toBe('bar')
+      expect(newItem.querySelector('.description').textContent).toBe('bar')
     })
 
     it('passes options as props', () => {
@@ -679,95 +691,106 @@ describe('Search', () => {
         { title: 'cadabra', description: 'cadabra', 'data-foo': 'someValue' },
         { title: 'bang', description: 'bang', 'data-foo': 'someValue' },
       ]
-      wrapperMount(<Search results={customOptions} />)
-        .find('SearchResult')
-        .everyWhere((item) => item.should.have.prop('data-foo', 'someValue'))
+      renderSearch(<Search results={customOptions} />)
+
+      expect(getResults()).toHaveLength(customOptions.length)
+      _.forEach(getResults(), (item) => {
+        expect(item).toHaveAttribute('data-foo', 'someValue')
+      })
     })
     it('ignores search value', () => {
-      wrapperMount(<Search results={options} minCharacters={0} selectFirstResult />)
+      renderSearch(<Search results={options} minCharacters={0} selectFirstResult />)
 
       openSearchResults()
       searchResultsIsOpen()
 
       // search for something we know will not exist
-      wrapper.find('input.prompt').simulate('change', { target: { value: '_________________' } })
+      fireEvent.change(getInput(), { target: { value: '_________________' } })
 
-      wrapper.find('SearchResult').should.have.lengthOf(options.length)
+      expect(getResults()).toHaveLength(options.length)
     })
   })
 
   describe('no results message', () => {
     it('is shown when there are no results', () => {
-      wrapperMount(<Search results={options} minCharacters={0} />)
+      const { rerender } = renderSearch(<Search results={options} minCharacters={0} />)
 
-      wrapper.find('.message.empty').should.not.be.present()
+      expect(getSearch().querySelector('.message.empty')).not.toBeInTheDocument()
 
-      wrapper.setProps({ results: [] })
+      rerender(<Search results={[]} minCharacters={0} />)
 
-      wrapper.find('.message.empty').should.be.present()
+      expect(getSearch().querySelector('.message.empty')).toBeInTheDocument()
     })
     it('uses default noResultsMessage', () => {
-      wrapperMount(<Search results={[]} minCharacters={0} />)
+      renderSearch(<Search results={[]} minCharacters={0} />)
 
-      wrapper.find('.message.empty .header').should.have.text('No results found.')
+      expect(getSearch().querySelector('.message.empty .header').textContent).toBe(
+        'No results found.',
+      )
     })
     it('uses custom string for noResultsMessage', () => {
-      wrapperMount(<Search results={[]} minCharacters={0} noResultsMessage='Something custom' />)
+      renderSearch(<Search results={[]} minCharacters={0} noResultsMessage='Something custom' />)
 
-      wrapper.find('.message.empty .header').should.have.text('Something custom')
+      expect(getSearch().querySelector('.message.empty .header').textContent).toBe(
+        'Something custom',
+      )
     })
     it('uses custom component for noResultsMessage', () => {
-      wrapperMount(<Search results={[]} minCharacters={0} noResultsMessage={<span>Test</span>} />)
+      renderSearch(<Search results={[]} minCharacters={0} noResultsMessage={<span>Test</span>} />)
 
-      wrapper.find('.message.empty .header').should.contain.descendants('span')
+      expect(getSearch().querySelector('.message.empty .header span')).toBeInTheDocument()
     })
     it('uses custom noResultsDescription if present', () => {
-      wrapperMount(
+      renderSearch(
         <Search results={[]} minCharacters={0} noResultsDescription='Something custom' />,
       )
 
-      wrapper.find('.message.empty .header').should.have.text('No results found.')
+      expect(getSearch().querySelector('.message.empty .header').textContent).toBe(
+        'No results found.',
+      )
 
-      wrapper.find('.message.empty .description').should.have.text('Something custom')
+      expect(getSearch().querySelector('.message.empty .description').textContent).toBe(
+        'Something custom',
+      )
     })
     it('uses no noResultsMessage', () => {
-      wrapperMount(<Search results={[]} minCharacters={0} noResultsMessage='' />)
+      renderSearch(<Search results={[]} minCharacters={0} noResultsMessage='' />)
 
-      wrapper.find('.message.empty .header').should.have.text('')
+      expect(getSearch().querySelector('.message.empty .header').textContent).toBe('')
     })
     it('shows no message with showNoResults=false', () => {
-      wrapperMount(<Search results={[]} minCharacters={0} showNoResults={false} />)
+      renderSearch(<Search results={[]} minCharacters={0} showNoResults={false} />)
 
-      wrapper.find('.message.empty').should.not.be.present()
+      expect(getSearch().querySelector('.message.empty')).not.toBeInTheDocument()
     })
   })
 
   describe('input', () => {
     it(`merges nested shorthand props for the <input>`, () => {
-      wrapperMount(<Search input={{ input: { className: 'foo', tabIndex: '-1' } }} />)
-      const input = wrapper.find('input')
+      renderSearch(<Search input={{ input: { className: 'foo', tabIndex: '-1' } }} />)
+      const input = getInput()
 
-      input.should.have.prop('tabIndex', '-1')
-      input.should.have.className('foo')
-      input.should.have.className('prompt')
+      expect(input).toHaveAttribute('tabindex', '-1')
+      expect(input).toHaveClass('foo')
+      expect(input).toHaveClass('prompt')
     })
 
     it(`will not merge for a function`, () => {
       // TODO: V4 remove this test and simplify the implementation
       consoleUtil.disableOnce()
 
-      wrapperMount(<Search input={{ input: (Component, props) => <Component {...props} /> }} />)
-      const input = wrapper.find('input')
+      renderSearch(<Search input={{ input: (Component, props) => <Component {...props} /> }} />)
+      const input = getInput()
 
-      input.should.have.prop('autoComplete', 'off')
-      input.should.have.not.className('prompt')
+      expect(input).toHaveAttribute('autocomplete', 'off')
+      expect(input).not.toHaveClass('prompt')
     })
 
     it(`"placeholder" in passed to an "input"`, () => {
-      wrapperMount(<Search placeholder='foo' />)
-      const input = wrapper.find('input')
+      renderSearch(<Search placeholder='foo' />)
+      const input = getInput()
 
-      input.should.have.prop('placeholder', 'foo')
+      expect(input).toHaveAttribute('placeholder', 'foo')
     })
   })
 
@@ -776,13 +799,36 @@ describe('Search', () => {
     const props = _.without(htmlInputAttrs, 'defaultValue', 'type')
     const booleanProps = ['disabled']
 
+    // How a prop passed to React is observable on the rendered <input>
+    const booleanDOMProperties = ['checked', 'defaultChecked', 'multiple', 'readOnly', 'required']
+    const DOMProperties = ['value']
+
+    const assertInputProp = (input, propName, propValue) => {
+      if (propName === 'autoFocus') {
+        // React does not render the attribute, it focuses the element on mount instead
+        expect(input).toHaveFocus()
+      } else if (propName === 'selected') {
+        // React 19 renders "selected" as an attribute on elements other than <option>
+        expect(input).toHaveAttribute('selected')
+      } else if (_.includes(booleanProps, propName)) {
+        expect(input[propName]).toBe(propValue)
+      } else if (_.includes(booleanDOMProperties, propName)) {
+        // a truthy value enables boolean attributes/properties
+        expect(input[propName]).toBe(true)
+      } else if (_.includes(DOMProperties, propName)) {
+        expect(input[propName]).toBe(propValue)
+      } else {
+        expect(input).toHaveAttribute(propName, propValue)
+      }
+    }
+
     props.forEach((propName) => {
       it(`passes "${propName}" to the <input>`, () => {
         const propValue = _.includes(booleanProps, propName) ? true : 'off'
 
-        wrapperMount(<Search {...{ [propName]: propValue }} />)
-          .find('input')
-          .should.have.prop(propName, propValue)
+        renderSearch(<Search {...{ [propName]: propValue }} />)
+
+        assertInputProp(getInput(), propName, propValue)
       })
     })
   })

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { describe } from 'vitest'
 
 import FeedContent from 'src/views/Feed/FeedContent'
 import FeedDate from 'src/views/Feed/FeedDate'

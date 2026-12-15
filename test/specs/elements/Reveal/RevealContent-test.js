@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import * as common from 'test/specs/commonTests'
 import RevealContent from 'src/elements/Reveal/RevealContent'
 

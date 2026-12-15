@@ -1,5 +1,7 @@
+import { fireEvent, render } from '@testing-library/react'
 import faker from 'faker'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import List from 'src/elements/List/List'
 import ListContent from 'src/elements/List/ListContent'
@@ -10,7 +12,6 @@ import ListItem from 'src/elements/List/ListItem'
 import ListList from 'src/elements/List/ListList'
 import { SUI } from 'src/lib'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
 
 describe('List', () => {
   common.isConformant(List)
@@ -50,68 +51,76 @@ describe('List', () => {
 
   describe('onItemClick', () => {
     it('is called with (e, itemProps) when clicked', () => {
-      const onClick = sandbox.spy()
-      const onItemClick = sandbox.spy()
-      const event = { target: null }
+      const onClick = vi.fn()
+      const onItemClick = vi.fn()
 
       const callbackData = { content: 'Notes', 'data-foo': 'bar' }
       const itemProps = { key: 'notes', content: 'Notes', 'data-foo': 'bar', onClick }
 
-      mount(<List items={[itemProps]} onItemClick={onItemClick} />)
-        .find('ListItem')
-        .first()
-        .simulate('click', event)
+      const { container } = render(<List items={[itemProps]} onItemClick={onItemClick} />)
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch(event, callbackData)
+      fireEvent.click(container.querySelector('.item'))
 
-      onItemClick.should.have.been.calledOnce()
-      onItemClick.should.have.been.calledWithMatch(event, callbackData)
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining(callbackData),
+      )
+
+      expect(onItemClick).toHaveBeenCalledTimes(1)
+      expect(onItemClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining(callbackData),
+      )
     })
   })
 
   describe('role', () => {
     it('is accessibile with no items', () => {
-      const wrapper = shallow(<List />)
-      wrapper.should.have.prop('role', 'list')
+      const { container } = render(<List />)
+      expect(container.firstElementChild).toHaveAttribute('role', 'list')
     })
 
     it('is accessibile with items', () => {
-      const wrapper = shallow(<List items={items} />)
-      wrapper.should.have.prop('role', 'list')
+      const { container } = render(<List items={items} />)
+      expect(container.firstElementChild).toHaveAttribute('role', 'list')
     })
 
     it('allows overriding with no items', () => {
-      const wrapper = shallow(<List role='listbox' />)
-      wrapper.should.have.prop('role', 'listbox')
+      const { container } = render(<List role='listbox' />)
+      expect(container.firstElementChild).toHaveAttribute('role', 'listbox')
     })
 
     it('allows overriding with items', () => {
-      const wrapper = shallow(<List role='listbox' items={items} />)
-      wrapper.should.have.prop('role', 'listbox')
+      const { container } = render(<List role='listbox' items={items} />)
+      expect(container.firstElementChild).toHaveAttribute('role', 'listbox')
     })
 
     it('allows overriding with children', () => {
-      const wrapper = shallow(
+      const { container } = render(
         <List role='listbox'>
           <ListItem />
         </List>,
       )
-      wrapper.should.have.prop('role', 'listbox')
+      expect(container.firstElementChild).toHaveAttribute('role', 'listbox')
     })
   })
 
   describe('shorthand', () => {
     it('renders empty tr with no shorthand', () => {
-      const wrapper = shallow(<List />)
+      const { container } = render(<List />)
 
-      wrapper.find('ListItem').should.have.lengthOf(0)
+      expect(container.querySelectorAll('.item')).toHaveLength(0)
     })
 
     it('renders the items', () => {
-      const wrapper = shallow(<List items={items} />)
+      const { container } = render(<List items={items} />)
+      const renderedItems = container.querySelectorAll('.item')
 
-      wrapper.find('ListItem').should.have.lengthOf(items.length)
+      expect(renderedItems).toHaveLength(items.length)
+      items.forEach((item, index) => {
+        expect(renderedItems[index].textContent).toBe(item)
+      })
     })
   })
 })

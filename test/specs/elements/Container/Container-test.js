@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import Container from 'src/elements/Container/Container'
 import * as common from 'test/specs/commonTests'
@@ -15,6 +17,8 @@ describe('Container', () => {
   common.implementsTextAlignProp(Container)
 
   it('renders a <div /> element', () => {
-    shallow(<Container />).should.have.tagName('div')
+    const { container } = render(<Container />)
+
+    expect(container.firstElementChild.tagName).toBe('DIV')
   })
 })

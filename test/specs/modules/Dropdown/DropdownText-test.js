@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import DropdownText from 'src/modules/Dropdown/DropdownText'
 import * as common from 'test/specs/commonTests'
@@ -9,10 +11,11 @@ describe('DropdownText', () => {
   common.rendersChildren(DropdownText)
 
   it('aria attributes', () => {
-    const wrapper = shallow(<DropdownText />)
+    const { container } = render(<DropdownText />)
+    const root = container.firstElementChild
 
-    wrapper.should.have.prop('aria-live', 'polite')
-    wrapper.should.have.prop('aria-atomic', true)
-    wrapper.should.have.prop('role', 'alert')
+    expect(root).toHaveAttribute('aria-live', 'polite')
+    expect(root).toHaveAttribute('aria-atomic', 'true')
+    expect(root).toHaveAttribute('role', 'alert')
   })
 })

@@ -1,6 +1,8 @@
+import { render } from '@testing-library/react'
 import faker from 'faker'
 import _ from 'lodash'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import { SUI } from 'src/lib'
 import StatisticGroup from 'src/views/Statistic/StatisticGroup'
@@ -31,12 +33,15 @@ describe('StatisticGroup', () => {
 
   describe('items', () => {
     it('renders children', () => {
-      const wrapper = shallow(<StatisticGroup items={['foo', 'bar']} />)
-      const items = wrapper.children()
+      const { container } = render(<StatisticGroup items={['foo', 'bar']} />)
+      const items = container.firstElementChild.children
 
-      wrapper.should.have.exactly(2).descendants('Statistic')
-      items.at(0).should.have.prop('content', 'foo')
-      items.at(1).should.have.prop('content', 'bar')
+      expect(container.querySelectorAll('.ui.statistic')).toHaveLength(2)
+      expect(items).toHaveLength(2)
+      expect(items[0]).toHaveClass('ui', 'statistic')
+      expect(items[0].textContent).toBe('foo')
+      expect(items[1]).toHaveClass('ui', 'statistic')
+      expect(items[1].textContent).toBe('bar')
     })
   })
 })

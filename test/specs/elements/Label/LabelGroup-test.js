@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import LabelGroup from 'src/elements/Label/LabelGroup'
 import { SUI } from 'src/lib'
 import * as common from 'test/specs/commonTests'

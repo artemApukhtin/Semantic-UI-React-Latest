@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import PlaceholderLine from 'src/elements/Placeholder/PlaceholderLine'
 import * as common from 'test/specs/commonTests'
 

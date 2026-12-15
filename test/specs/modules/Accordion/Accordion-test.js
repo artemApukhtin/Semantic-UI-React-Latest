@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import Accordion from 'src/modules/Accordion/Accordion'
 import AccordionAccordion from 'src/modules/Accordion/AccordionAccordion'
@@ -23,6 +25,9 @@ describe('Accordion', () => {
   common.propKeyOnlyToClassName(Accordion, 'styled')
 
   it('renders AccordionAccordion component', () => {
-    shallow(<Accordion />).should.have.descendants(AccordionAccordion)
+    const { container } = render(<Accordion />)
+
+    // AccordionAccordion renders the root element with the "accordion" className
+    expect(container.firstElementChild).toHaveClass('ui', 'accordion')
   })
 })

@@ -1,17 +1,8 @@
 {
   "env": {
     "browser": true,
-    "node": true,
-    "mocha": true
+    "node": true
   },
-  "globals": {
-    "enzyme": false,
-    "expect": false,
-    "mount": false,
-    "shallow": false,
-    "render": false
-  },
-  "plugins": ["mocha"],
   "rules": {
     "jsx-a11y/alt-text": "off",
     "jsx-a11y/control-has-associated-label": "off",

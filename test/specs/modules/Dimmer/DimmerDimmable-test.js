@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import DimmerDimmable from 'src/modules/Dimmer/DimmerDimmable'
 import * as common from 'test/specs/commonTests'
 

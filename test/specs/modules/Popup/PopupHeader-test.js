@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import PopupHeader from 'src/modules/Popup/PopupHeader'
 import * as common from 'test/specs/commonTests'
 
