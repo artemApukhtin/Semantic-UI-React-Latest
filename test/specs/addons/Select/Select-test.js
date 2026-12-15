@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import Select from 'src/addons/Select/Select'
 import Dropdown from 'src/modules/Dropdown/Dropdown'
@@ -14,8 +16,12 @@ describe('Select', () => {
   common.forwardsRef(Select, { requiredProps })
 
   it('renders a selection Dropdown', () => {
-    shallow(<Select {...requiredProps} />)
-      .first()
-      .should.contain(<Dropdown {...requiredProps} selection />)
+    const { container } = render(<Select {...requiredProps} />)
+    const { container: dropdownContainer } = render(<Dropdown {...requiredProps} selection />)
+
+    expect(container.firstElementChild).toHaveClass('ui', 'selection', 'dropdown')
+    expect(container.firstElementChild.outerHTML).toBe(
+      dropdownContainer.firstElementChild.outerHTML,
+    )
   })
 })

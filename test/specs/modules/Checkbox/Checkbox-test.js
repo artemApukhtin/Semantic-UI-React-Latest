@@ -1,26 +1,34 @@
+import { fireEvent, render } from '@testing-library/react'
 import _ from 'lodash'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import { htmlInputAttrs } from 'src/lib'
 import Checkbox from 'src/modules/Checkbox/Checkbox'
 import * as common from 'test/specs/commonTests'
-import { domEvent, sandbox } from 'test/utils'
+import { domEvent } from 'test/utils'
 
-// ----------------------------------------
-// Wrapper
-// ----------------------------------------
-// we need to unmount the dropdown after every test to ensure all event listeners are cleaned up
-// wrap the render methods to update a global wrapper that is unmounted after each test
-let attachTo
-let wrapper
-const wrapperMount = (element, opts) => {
-  attachTo = document.createElement('div')
-  document.body.appendChild(attachTo)
+const getInput = (container) => container.querySelector('input')
+const getLabel = (container) => container.querySelector('label')
 
-  wrapper = mount(element, { ...opts, attachTo })
-  return wrapper
+/** Mimics a mouse click: SUI Checkbox relies on "mouseup" before "click". */
+const clickWithMouse = (node) => {
+  fireEvent.mouseUp(node)
+  fireEvent.click(node)
 }
-const wrapperShallow = (...args) => (wrapper = shallow(...args))
+
+/**
+ * Mimics a mouse click on a label, but prevents the native label activation behavior (a browser
+ * forwards a click on a `label[for]` to the associated input). Allows to check that the click on
+ * the label itself is ignored.
+ */
+const clickLabelWithoutActivation = (label) => {
+  const preventActivation = (e) => e.preventDefault()
+
+  label.addEventListener('click', preventActivation)
+  clickWithMouse(label)
+  label.removeEventListener('click', preventActivation)
+}
 
 describe('Checkbox', () => {
   common.isConformant(Checkbox)
@@ -40,156 +48,134 @@ describe('Checkbox', () => {
     autoGenerateKey: false,
   })
 
-  beforeEach(() => {
-    attachTo = undefined
-    wrapper = undefined
-  })
-
-  afterEach(() => {
-    if (wrapper) {
-      if (wrapper.unmount) wrapper.unmount()
-      if (wrapper.detach) wrapper.detach()
-    }
-    if (attachTo) document.body.removeChild(attachTo)
-  })
-
   describe('aria', () => {
     ;['aria-label', 'role'].forEach((propName) => {
       it(`passes "${propName}" to the <input>`, () => {
-        shallow(<Checkbox {...{ [propName]: 'foo' }} />)
-          .find('input')
-          .should.have.prop(propName)
+        const { container } = render(<Checkbox {...{ [propName]: 'foo' }} />)
+
+        expect(getInput(container)).toHaveAttribute(propName, 'foo')
       })
     })
   })
 
   describe('checking', () => {
     it('can be checked and unchecked', () => {
-      wrapperMount(<Checkbox />)
+      const { container } = render(<Checkbox />)
 
-      wrapper.find('input').should.not.be.checked()
+      expect(getInput(container)).not.toBeChecked()
 
-      wrapper.find('label').simulate('mouseup')
-      wrapper.find('label').simulate('click')
-      wrapper.find('input').should.be.checked()
+      clickWithMouse(getLabel(container))
+      expect(getInput(container)).toBeChecked()
 
-      wrapper.find('label').simulate('mouseup')
-      wrapper.find('label').simulate('click')
-      wrapper.find('input').should.not.be.checked()
+      clickWithMouse(getLabel(container))
+      expect(getInput(container)).not.toBeChecked()
     })
 
     it('can be checked but not unchecked when radio', () => {
-      wrapperMount(<Checkbox radio />)
+      const { container } = render(<Checkbox radio />)
 
-      wrapper.find('input').should.not.be.checked()
+      expect(getInput(container)).not.toBeChecked()
 
-      wrapper.find('label').simulate('mouseup')
-      wrapper.find('label').simulate('click')
-      wrapper.find('input').should.be.checked()
+      clickWithMouse(getLabel(container))
+      expect(getInput(container)).toBeChecked()
 
-      wrapper.find('label').simulate('mouseup')
-      wrapper.find('label').simulate('click')
-      wrapper.find('input').should.be.checked()
+      clickWithMouse(getLabel(container))
+      expect(getInput(container)).toBeChecked()
     })
   })
 
   describe('defaultChecked', () => {
     it('sets the initial checked state', () => {
-      shallow(<Checkbox defaultChecked />)
-        .find('input')
-        .should.be.checked()
+      const { container } = render(<Checkbox defaultChecked />)
+
+      expect(getInput(container)).toBeChecked()
     })
   })
 
   describe('indeterminate', () => {
     it('can be indeterminate', () => {
-      wrapperMount(<Checkbox indeterminate />)
-      const input = document.querySelector('.ui.checkbox input')
+      const { container } = render(<Checkbox indeterminate />)
+      const input = getInput(container)
 
-      input.indeterminate.should.be.true()
+      expect(input.indeterminate).toBe(true)
 
       domEvent.click(input)
-      input.indeterminate.should.be.true()
+      expect(input.indeterminate).toBe(true)
     })
 
     it('can not be indeterminate', () => {
-      wrapperMount(<Checkbox indeterminate={false} />)
-      const input = document.querySelector('.ui.checkbox input')
+      const { container } = render(<Checkbox indeterminate={false} />)
+      const input = getInput(container)
 
-      input.indeterminate.should.be.false()
+      expect(input.indeterminate).toBe(false)
 
       domEvent.click(input)
-      input.indeterminate.should.be.false()
+      expect(input.indeterminate).toBe(false)
     })
   })
 
   describe('defaultIndeterminate', () => {
     it('sets the initial indeterminate state', () => {
-      wrapperMount(<Checkbox defaultIndeterminate />)
-      const input = document.querySelector('.ui.checkbox input')
+      const { container } = render(<Checkbox defaultIndeterminate />)
 
-      input.indeterminate.should.be.true()
+      expect(getInput(container).indeterminate).toBe(true)
     })
 
     it('unsets indeterminate state on any click', () => {
-      wrapperMount(<Checkbox defaultIndeterminate />)
-      const input = document.querySelector('.ui.checkbox input')
+      const { container } = render(<Checkbox defaultIndeterminate />)
+      const input = getInput(container)
 
-      input.indeterminate.should.be.true()
-
-      domEvent.click(input)
-      input.indeterminate.should.be.false()
+      expect(input.indeterminate).toBe(true)
 
       domEvent.click(input)
-      input.indeterminate.should.be.false()
+      expect(input.indeterminate).toBe(false)
+
+      domEvent.click(input)
+      expect(input.indeterminate).toBe(false)
     })
   })
 
   describe('disabled', () => {
     it('cannot be checked', () => {
-      wrapperShallow(<Checkbox disabled />)
+      const { container } = render(<Checkbox disabled />)
 
-      wrapper.find('label').simulate('mouseup')
-      wrapper.find('label').simulate('click')
-      wrapper.find('input').should.not.be.checked()
+      clickWithMouse(getLabel(container))
+      expect(getInput(container)).not.toBeChecked()
     })
 
     it('cannot be unchecked', () => {
-      wrapperShallow(<Checkbox defaultChecked disabled />)
+      const { container } = render(<Checkbox defaultChecked disabled />)
 
-      wrapper.find('label').simulate('mouseup')
-      wrapper.find('label').simulate('click')
-      wrapper.find('input').should.be.checked()
+      clickWithMouse(getLabel(container))
+      expect(getInput(container)).toBeChecked()
     })
 
     it('is applied to the underlying html input element', () => {
-      wrapperShallow(<Checkbox disabled />)
-        .find('input')
-        .should.have.prop('disabled', true)
+      const { container, rerender } = render(<Checkbox disabled />)
+      expect(getInput(container)).toBeDisabled()
 
-      wrapperShallow(<Checkbox disabled={false} />)
-        .find('input')
-        .should.have.prop('disabled', false)
+      rerender(<Checkbox disabled={false} />)
+      expect(getInput(container)).not.toBeDisabled()
     })
   })
 
   describe('id', () => {
     it('passes value to the input', () => {
-      shallow(<Checkbox id='foo' />)
-        .find('input')
-        .should.have.prop('id', 'foo')
+      const { container } = render(<Checkbox id='foo' />)
+
+      expect(getInput(container)).toHaveAttribute('id', 'foo')
     })
 
     it('adds htmlFor prop to the label', () => {
-      shallow(<Checkbox id='foo' />)
-        .find('label')
-        .should.have.prop('htmlFor', 'foo')
+      const { container } = render(<Checkbox id='foo' />)
+
+      expect(getLabel(container)).toHaveAttribute('for', 'foo')
     })
 
     it('adds htmlFor prop to the label when it is empty', () => {
-      shallow(<Checkbox id='foo' label={null} />)
-        .find('label')
-        .should.have.prop('htmlFor', 'foo')
+      const { container } = render(<Checkbox id='foo' label={null} />)
+
+      expect(getLabel(container)).toHaveAttribute('for', 'foo')
     })
   })
 
@@ -197,196 +183,216 @@ describe('Checkbox', () => {
     // Heads up! Input handles some of html props
     const props = _.without(htmlInputAttrs, 'defaultChecked', 'disabled')
 
+    // React props that are not rendered as an attribute with the same (lowercased) name
+    const assertions = {
+      autoFocus: (input) => expect(document.activeElement).toBe(input),
+      checked: (input) => expect(input).toBeChecked(),
+      defaultValue: (input) => expect(input).toHaveAttribute('value', 'radio'),
+      // React 19 renders "selected" as an attribute on elements other than <option>
+      selected: (input) => expect(input).toHaveAttribute('selected'),
+    }
+
     _.forEach(props, (propName) => {
       it(`passes "${propName}" to the input`, () => {
-        shallow(<Checkbox {...{ [propName]: 'radio' }} />)
-          .find('input')
-          .should.have.prop(propName)
+        const { container } = render(<Checkbox {...{ [propName]: 'radio' }} />)
+        const input = getInput(container)
+
+        if (assertions[propName]) {
+          assertions[propName](input)
+        } else {
+          expect(input).toHaveAttribute(propName.toLowerCase())
+        }
       })
     })
   })
 
   describe('label', () => {
     it('adds the "fitted" class when not present', () => {
-      shallow(<Checkbox name='firstName' />).should.have.className('fitted')
+      const { container } = render(<Checkbox name='firstName' />)
+
+      expect(container.firstElementChild).toHaveClass('fitted')
     })
 
     it('adds the "fitted" class when is null', () => {
-      shallow(<Checkbox name='firstName' />).should.have.className('fitted')
+      const { container } = render(<Checkbox name='firstName' />)
+
+      expect(container.firstElementChild).toHaveClass('fitted')
     })
 
     it('does not add the "fitted" class when is not nil', () => {
-      shallow(<Checkbox name='firstName' label='' />).should.not.have.className('fitted')
+      const { container, rerender } = render(<Checkbox name='firstName' label='' />)
+      expect(container.firstElementChild).not.toHaveClass('fitted')
 
-      shallow(<Checkbox name='firstName' label={0} />).should.not.have.className('fitted')
+      rerender(<Checkbox name='firstName' label={0} />)
+      expect(container.firstElementChild).not.toHaveClass('fitted')
     })
   })
 
   describe('onChange', () => {
     it('is called with (e, data) on mouse up', () => {
-      const onChange = sandbox.spy()
+      const onChange = vi.fn()
       const props = { name: 'foo', value: 'bar', checked: false, indeterminate: true }
 
-      wrapperMount(<Checkbox onChange={onChange} {...props} />)
+      const { container } = render(<Checkbox onChange={onChange} {...props} />)
+      clickWithMouse(getLabel(container))
 
-      wrapper.find('label').simulate('mouseup')
-      wrapper.find('label').simulate('click')
-
-      onChange.should.have.been.calledOnce()
-      onChange.should.have.been.calledWithMatch(
-        {},
-        {
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onChange).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
           ...props,
           checked: true,
           indeterminate: false,
-        },
+        }),
       )
     })
 
     it('is not called when on change when "id" is passed', () => {
-      const onChange = sandbox.spy()
-      wrapperMount(<Checkbox id='foo' onChange={onChange} />)
+      const onChange = vi.fn()
+      const { container } = render(<Checkbox id='foo' onChange={onChange} />)
 
-      wrapper.find('label').simulate('mouseup')
-      wrapper.find('label').simulate('click')
-      onChange.should.have.not.been.called()
+      clickLabelWithoutActivation(getLabel(container))
+      expect(onChange).not.toHaveBeenCalled()
     })
 
     it('is called when click is done on nested element', () => {
-      const onChange = sandbox.spy()
-      wrapperMount(<Checkbox label={{ children: <span>Foo</span> }} onChange={onChange} />)
+      const onChange = vi.fn()
+      const { container } = render(
+        <Checkbox label={{ children: <span>Foo</span> }} onChange={onChange} />,
+      )
 
-      wrapper.find('span').simulate('mouseup')
-      wrapper.find('span').simulate('click')
-
-      onChange.should.have.been.calledOnce()
+      clickWithMouse(container.querySelector('span'))
+      expect(onChange).toHaveBeenCalledTimes(1)
     })
   })
 
   describe('onClick', () => {
     it('is called with (event, data) on click', () => {
-      const onClick = sandbox.spy()
+      const onClick = vi.fn()
       const props = { name: 'foo', value: 'bar', checked: false, indeterminate: true }
-      mount(<Checkbox onClick={onClick} {...props} />).simulate('click')
+      const { container } = render(<Checkbox onClick={onClick} {...props} />)
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch(
-        {},
-        {
+      fireEvent.click(container.firstElementChild)
+
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
           ...props,
           checked: true,
-        },
+        }),
       )
     })
 
     it('is not called when "id" is passed', () => {
-      const onClick = sandbox.spy()
-      wrapperMount(<Checkbox id='foo' onClick={onClick} />)
+      const onClick = vi.fn()
+      const { container } = render(<Checkbox id='foo' onClick={onClick} />)
 
-      wrapper.find('label').simulate('mouseup')
-      wrapper.find('label').simulate('click')
-      onClick.should.have.not.been.called()
+      clickLabelWithoutActivation(getLabel(container))
+      expect(onClick).not.toHaveBeenCalled()
     })
   })
 
   describe('onMouseDown', () => {
     it('is called with (event, data) on mouse down', () => {
-      const onMousedDown = sandbox.spy()
+      const onMousedDown = vi.fn()
       const props = { name: 'foo', value: 'bar', checked: false, indeterminate: true }
-      mount(<Checkbox onMouseDown={onMousedDown} {...props} />).simulate('mousedown')
+      const { container } = render(<Checkbox onMouseDown={onMousedDown} {...props} />)
 
-      onMousedDown.should.have.been.calledOnce()
-      onMousedDown.should.have.been.calledWithMatch({}, props)
+      fireEvent.mouseDown(container.firstElementChild)
+
+      expect(onMousedDown).toHaveBeenCalledTimes(1)
+      expect(onMousedDown).toHaveBeenCalledWith(expect.anything(), expect.objectContaining(props))
     })
 
     it('sets focus to container', () => {
-      wrapperMount(<Checkbox />)
-      const input = document.querySelector('.ui.checkbox input')
+      const { container } = render(<Checkbox />)
+      const input = getInput(container)
 
       domEvent.fire(input, 'mousedown')
-      document.activeElement.should.equal(input)
+      expect(document.activeElement).toBe(input)
     })
 
     it('will not set focus to container, if default is prevented', () => {
-      wrapperMount(<Checkbox onMouseDown={(e) => e.preventDefault()} />)
+      render(<Checkbox onMouseDown={(e) => e.preventDefault()} />)
 
       domEvent.fire('.ui.checkbox input', 'mousedown')
-      document.activeElement.should.equal(document.body)
+      expect(document.activeElement).toBe(document.body)
     })
   })
 
   describe('onMouseUp', () => {
     it('is called with (event, data) on mouse up', () => {
-      const onMouseUp = sandbox.spy()
+      const onMouseUp = vi.fn()
       const props = { name: 'foo', value: 'bar', checked: false, indeterminate: true }
-      mount(<Checkbox onMouseUp={onMouseUp} {...props} />).simulate('mouseup')
+      const { container } = render(<Checkbox onMouseUp={onMouseUp} {...props} />)
 
-      onMouseUp.should.have.been.calledOnce()
-      onMouseUp.should.have.been.calledWithMatch({}, props)
+      fireEvent.mouseUp(container.firstElementChild)
+
+      expect(onMouseUp).toHaveBeenCalledTimes(1)
+      expect(onMouseUp).toHaveBeenCalledWith(expect.anything(), expect.objectContaining(props))
     })
 
     it('is called with (event, data) on mouse up with right button', () => {
-      const onMouseUp = sandbox.spy()
-      mount(<Checkbox id='foo' onMouseUp={onMouseUp} />).simulate('mouseup', { button: 2 })
+      const onMouseUp = vi.fn()
+      const { container } = render(<Checkbox id='foo' onMouseUp={onMouseUp} />)
 
-      onMouseUp.should.have.been.calledOnce()
+      fireEvent.mouseUp(container.firstElementChild, { button: 2 })
+
+      expect(onMouseUp).toHaveBeenCalledTimes(1)
     })
   })
 
   describe('readOnly', () => {
     it('cannot be checked', () => {
-      wrapperMount(<Checkbox readOnly />)
+      const { container } = render(<Checkbox readOnly />)
 
-      wrapper.find('label').simulate('mouseup')
-      wrapper.find('label').simulate('click')
-      wrapper.find('input').should.not.be.checked()
+      clickWithMouse(getLabel(container))
+      expect(getInput(container)).not.toBeChecked()
     })
     it('cannot be unchecked', () => {
-      wrapperMount(<Checkbox defaultChecked readOnly />)
+      const { container } = render(<Checkbox defaultChecked readOnly />)
 
-      wrapper.find('label').simulate('mouseup')
-      wrapper.find('label').simulate('click')
-      wrapper.find('input').should.be.checked()
+      clickWithMouse(getLabel(container))
+      expect(getInput(container)).toBeChecked()
     })
   })
 
   describe('tabIndex', () => {
     it('defaults to 0', () => {
-      shallow(<Checkbox />)
-        .find('input')
-        .should.have.prop('tabIndex', 0)
+      const { container } = render(<Checkbox />)
+
+      expect(getInput(container)).toHaveAttribute('tabindex', '0')
     })
     it('defaults to -1 when disabled', () => {
-      shallow(<Checkbox disabled />)
-        .find('input')
-        .should.have.prop('tabIndex', -1)
+      const { container } = render(<Checkbox disabled />)
+
+      expect(getInput(container)).toHaveAttribute('tabindex', '-1')
     })
     it('can be set explicitly', () => {
-      shallow(<Checkbox tabIndex={123} />)
-        .find('input')
-        .should.have.prop('tabIndex', 123)
+      const { container } = render(<Checkbox tabIndex={123} />)
+
+      expect(getInput(container)).toHaveAttribute('tabindex', '123')
     })
     it('can be set explicitly when disabled', () => {
-      shallow(<Checkbox tabIndex={123} disabled />)
-        .find('input')
-        .should.have.prop('tabIndex', 123)
+      const { container } = render(<Checkbox tabIndex={123} disabled />)
+
+      expect(getInput(container)).toHaveAttribute('tabindex', '123')
     })
   })
 
   describe('type', () => {
     it('renders an input of type checkbox when not set', () => {
-      shallow(<Checkbox />)
-        .find('input')
-        .should.have.prop('type', 'checkbox')
+      const { container } = render(<Checkbox />)
+
+      expect(getInput(container)).toHaveAttribute('type', 'checkbox')
     })
     it('sets the input type ', () => {
-      shallow(<Checkbox type='checkbox' />)
-        .find('input')
-        .should.have.prop('type', 'checkbox')
+      const { container, rerender } = render(<Checkbox type='checkbox' />)
+      expect(getInput(container)).toHaveAttribute('type', 'checkbox')
 
-      shallow(<Checkbox type='radio' />)
-        .find('input')
-        .should.have.prop('type', 'radio')
+      rerender(<Checkbox type='radio' />)
+      expect(getInput(container)).toHaveAttribute('type', 'radio')
     })
   })
 
@@ -450,15 +456,14 @@ describe('Checkbox', () => {
       it(description, () => {
         const dataId = _.uniqueId('checkbox')
 
-        const onClick = sandbox.spy()
-        const onChange = sandbox.spy()
-        const onParentClick = sandbox.spy()
+        const onClick = vi.fn()
+        const onChange = vi.fn()
+        const onParentClick = vi.fn()
 
-        wrapperMount(
+        render(
           <div onClick={onParentClick} role='presentation'>
             <Checkbox {...props} data-id={dataId} onClick={onClick} onChange={onChange} />
           </div>,
-          { attachTo },
         )
 
         _.forEach(events, (targetEvents, target) => {
@@ -467,11 +472,13 @@ describe('Checkbox', () => {
           })
         })
 
-        onClick.should.have.been.calledOnce()
-        onChange.should.have.been.calledOnce()
-        onParentClick.should.have.been.calledOnce()
+        expect(onClick).toHaveBeenCalledTimes(1)
+        expect(onChange).toHaveBeenCalledTimes(1)
+        expect(onParentClick).toHaveBeenCalledTimes(1)
 
-        onChange.should.have.been.calledAfter(onClick)
+        expect(onChange.mock.invocationCallOrder[0]).toBeGreaterThan(
+          onClick.mock.invocationCallOrder[0],
+        )
       })
     })
   })
@@ -498,18 +505,20 @@ describe('Checkbox', () => {
 
     it('toggles state on "change" with "setState" as function', () => {
       const TestComponent = getControlledCheckbox(false)
-      wrapperMount(<TestComponent />)
+      const { container } = render(<TestComponent />)
 
       domEvent.click('input')
-      wrapper.should.not.have.descendants('[data-checked=true]')
+      expect(container.firstElementChild).toHaveAttribute('data-checked', 'true')
+      expect(getInput(container)).toBeChecked()
     })
 
     it('toggles state on "click" with "setState" as function', () => {
       const TestComponent = getControlledCheckbox(true)
-      wrapperMount(<TestComponent />)
+      const { container } = render(<TestComponent />)
 
       domEvent.click('input')
-      wrapper.should.not.have.descendants('[data-checked=true]')
+      expect(container.firstElementChild).toHaveAttribute('data-checked', 'true')
+      expect(getInput(container)).toBeChecked()
     })
   })
 })

@@ -1,16 +1,22 @@
+import { fireEvent, render, waitFor } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import TransitionablePortal from 'src/addons/TransitionablePortal/TransitionablePortal'
 import * as common from 'test/specs/commonTests'
-import { domEvent, sandbox, assertWithTimeout } from 'test/utils'
+import { domEvent } from 'test/utils'
 
 const quickTransition = { duration: 0 }
 const requiredProps = {
   children: <div id='children' />,
 }
 
+const getChildren = () => document.getElementById('children')
+
 describe('TransitionablePortal', () => {
   common.isConformant(TransitionablePortal, {
+    // unhandled props are passed to Portal that doesn't render them to DOM
+    rendersChildren: false,
     rendersPortal: true,
     requiredProps,
     forwardsRef: false,
@@ -18,16 +24,16 @@ describe('TransitionablePortal', () => {
 
   describe('children', () => {
     it('renders a Transition', () => {
-      const wrapper = mount(<TransitionablePortal {...requiredProps} open />)
+      render(<TransitionablePortal {...requiredProps} open />)
 
-      wrapper.should.have.descendants('.transition')
+      expect(getChildren()).toHaveClass('transition')
     })
   })
 
   describe('onClose', () => {
-    it('is called with (null, data) on a click outside', (done) => {
-      const onClose = sandbox.spy()
-      const wrapper = mount(
+    it('is called with (null, data) on a click outside', async () => {
+      const onClose = vi.fn()
+      const { container } = render(
         <TransitionablePortal
           {...requiredProps}
           onClose={onClose}
@@ -36,101 +42,97 @@ describe('TransitionablePortal', () => {
         />,
       )
 
-      wrapper.find('button').simulate('click')
+      fireEvent.click(container.querySelector('button'))
       domEvent.click(document.body)
 
-      assertWithTimeout(() => {
-        onClose.should.have.been.calledOnce()
-        onClose.should.have.been.calledWithMatch(null, { portalOpen: false })
-
-        wrapper.unmount()
-      }, done)
+      await waitFor(() => {
+        expect(onClose).toHaveBeenCalledTimes(1)
+        expect(onClose).toHaveBeenCalledWith(null, expect.objectContaining({ portalOpen: false }))
+      })
     })
 
     it('hides contents on a click outside', () => {
-      const wrapper = mount(<TransitionablePortal {...requiredProps} trigger={<button />} />)
+      const { container } = render(<TransitionablePortal {...requiredProps} trigger={<button />} />)
 
-      wrapper.find('button').simulate('click')
-      wrapper.should.have.descendants('.in#children')
+      fireEvent.click(container.querySelector('button'))
+      expect(getChildren()).toHaveClass('in')
 
       domEvent.click(document.body)
-      wrapper.update()
-      wrapper.should.have.descendants('.out#children')
+      expect(getChildren()).toHaveClass('out')
     })
   })
 
   describe('onHide', () => {
-    it('is called with (null, data) when exiting transition finished', (done) => {
-      const onHide = sandbox.spy()
-      const wrapper = mount(
-        <TransitionablePortal
-          {...requiredProps}
-          onHide={onHide}
-          open
-          transition={quickTransition}
-          trigger={<button />}
-        />,
-      )
+    it('is called with (null, data) when exiting transition finished', async () => {
+      const onHide = vi.fn()
+      const props = {
+        ...requiredProps,
+        onHide,
+        transition: quickTransition,
+        trigger: <button />,
+      }
+      const { rerender } = render(<TransitionablePortal {...props} open />)
 
-      wrapper.setProps({ open: false })
-      assertWithTimeout(() => {
-        onHide.should.have.been.calledOnce()
-        onHide.should.have.been.calledWithMatch(null, {
-          ...quickTransition,
-          portalOpen: false,
-          transitionVisible: false,
-        })
-
-        wrapper.unmount()
-      }, done)
+      rerender(<TransitionablePortal {...props} open={false} />)
+      await waitFor(() => {
+        expect(onHide).toHaveBeenCalledTimes(1)
+        expect(onHide).toHaveBeenCalledWith(
+          null,
+          expect.objectContaining({
+            ...quickTransition,
+            portalOpen: false,
+            transitionVisible: false,
+          }),
+        )
+      })
     })
   })
 
   describe('onOpen', () => {
     it('is called with (null, data) when opens', () => {
-      const onOpen = sandbox.spy()
-      const wrapper = mount(
+      const onOpen = vi.fn()
+      const { container } = render(
         <TransitionablePortal {...requiredProps} onOpen={onOpen} trigger={<button />} />,
       )
 
-      wrapper.find('button').simulate('click')
-      onOpen.should.have.been.calledOnce()
-      onOpen.should.have.been.calledWithMatch(null, { portalOpen: true })
+      fireEvent.click(container.querySelector('button'))
+      expect(onOpen).toHaveBeenCalledTimes(1)
+      expect(onOpen).toHaveBeenCalledWith(null, expect.objectContaining({ portalOpen: true }))
     })
 
     it('renders contents', () => {
-      const wrapper = mount(<TransitionablePortal {...requiredProps} trigger={<button />} />)
+      const { container } = render(<TransitionablePortal {...requiredProps} trigger={<button />} />)
 
-      wrapper.find('button').simulate('click')
-      wrapper.should.have.descendants('.in#children')
+      fireEvent.click(container.querySelector('button'))
+      expect(getChildren()).toHaveClass('in')
     })
   })
 
   describe('open', () => {
     it('blocks update of state on a portal close', () => {
-      const wrapper = mount(<TransitionablePortal {...requiredProps} open />)
-      wrapper.find('#children').should.have.className('in')
+      render(<TransitionablePortal {...requiredProps} open />)
+      expect(getChildren()).toHaveClass('in')
 
       domEvent.click(document.body)
-      wrapper.find('#children').should.have.className('in')
+      expect(getChildren()).toHaveClass('in')
     })
 
     it('passes `open` prop to Transition when defined', () => {
-      const wrapper = mount(<TransitionablePortal {...requiredProps} />)
+      const { rerender } = render(<TransitionablePortal {...requiredProps} />)
 
-      wrapper.setProps({ open: true })
-      wrapper.find('#children').should.have.className('in')
+      rerender(<TransitionablePortal {...requiredProps} open />)
+      expect(getChildren()).toHaveClass('in')
 
-      wrapper.setProps({ open: false })
-      wrapper.find('#children').should.have.className('out')
+      rerender(<TransitionablePortal {...requiredProps} open={false} />)
+      expect(getChildren()).toHaveClass('out')
     })
 
     it('does not pass `open` prop to Transition when not defined', () => {
-      const wrapper = mount(<TransitionablePortal {...requiredProps} />)
-      wrapper.should.have.not.descendants('#children')
+      const { rerender } = render(<TransitionablePortal {...requiredProps} />)
+      expect(getChildren()).not.toBeInTheDocument()
 
-      wrapper.setProps({ transition: {} })
-      wrapper.should.have.not.descendants('#children')
+      rerender(<TransitionablePortal {...requiredProps} transition={{}} />)
+      expect(getChildren()).not.toBeInTheDocument()
     })
   })
 })

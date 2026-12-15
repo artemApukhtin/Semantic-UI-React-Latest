@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import StepDescription from 'src/elements/Step/StepDescription'
 import * as common from 'test/specs/commonTests'
 

@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import DropdownMenu from 'src/modules/Dropdown/DropdownMenu'
 import * as common from 'test/specs/commonTests'
 

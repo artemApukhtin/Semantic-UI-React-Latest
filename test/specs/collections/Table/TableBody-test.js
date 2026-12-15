@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import * as common from 'test/specs/commonTests'
 import TableBody from 'src/collections/Table/TableBody'
@@ -11,6 +13,10 @@ describe('TableBody', () => {
   })
 
   it('renders as a tbody by default', () => {
-    shallow(<TableBody />).should.have.tagName('tbody')
+    const { container } = render(<TableBody />, {
+      container: document.body.appendChild(document.createElement('table')),
+    })
+
+    expect(container.firstElementChild.tagName).toBe('TBODY')
   })
 })

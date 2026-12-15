@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import Flag from 'src/elements/Flag/Flag'
 import * as common from 'test/specs/commonTests'
@@ -14,6 +16,8 @@ describe('Flag', () => {
   common.propValueOnlyToClassName(Flag, 'name', [], { requiredProps })
 
   it('renders an <i /> element', () => {
-    shallow(<Flag {...requiredProps} />).should.have.tagName('i')
+    const { container } = render(<Flag {...requiredProps} />)
+
+    expect(container.firstElementChild.tagName).toBe('I')
   })
 })

@@ -1,6 +1,7 @@
 import faker from 'faker'
 import _ from 'lodash'
 import React from 'react'
+import { describe } from 'vitest'
 
 import { SUI } from 'src/lib'
 import CardContent from 'src/views/Card/CardContent'

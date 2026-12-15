@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import FeedExtra from 'src/views/Feed/FeedExtra'
 import * as common from 'test/specs/commonTests'
@@ -14,9 +16,9 @@ describe('FeedExtra', () => {
 
   describe('images', () => {
     it('renders <img> with images prop', () => {
-      shallow(<FeedExtra images={['a', 'b', 'c']} />)
-        .should.have.exactly(3)
-        .descendants('img')
+      const { container } = render(<FeedExtra images={['a', 'b', 'c']} />)
+
+      expect(container.querySelectorAll('img')).toHaveLength(3)
     })
   })
 })

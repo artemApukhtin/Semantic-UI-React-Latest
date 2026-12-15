@@ -1,4 +1,6 @@
+import { act, render } from '@testing-library/react'
 import React from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { SUI } from 'src/lib'
 import Transition from 'src/modules/Transition/Transition'
@@ -10,640 +12,548 @@ import {
   TRANSITION_STATUS_EXITING,
 } from 'src/modules/Transition/utils/computeStatuses'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
 
-let wrapper
+/**
+ * Renders a Transition with a child element. Returns RTL's result extended with:
+ * - getNode() - the rendered child (or null when nothing is rendered)
+ * - setProps() - merges new props with the previous ones and rerenders (like Enzyme's setProps)
+ */
+const renderTransition = (props = {}, child = <p />) => {
+  let currentProps = props
+  const result = render(<Transition {...currentProps}>{child}</Transition>)
 
-const wrapperMount = (...args) => (wrapper = mount(...args))
-const wrapperShallow = (...args) => (wrapper = shallow(...args))
+  return {
+    ...result,
+    getNode: () => result.container.firstElementChild,
+    setProps: (nextProps) => {
+      currentProps = { ...currentProps, ...nextProps }
+      result.rerender(<Transition {...currentProps}>{child}</Transition>)
+    },
+  }
+}
+
+const expectStatus = (node, status) => expect(node).toHaveAttribute('data-test-status', status)
+const expectNextStatus = (node, status) =>
+  expect(node).toHaveAttribute('data-test-next-status', status)
+const advanceTimers = (ms) =>
+  act(() => {
+    vi.advanceTimersByTime(ms)
+  })
 
 describe('Transition', () => {
   common.hasSubcomponents(Transition, [TransitionGroup])
   common.hasValidTypings(Transition, { forwardsRef: false })
 
-  beforeEach(() => {
-    wrapper = undefined
-  })
-
   afterEach(() => {
-    if (wrapper && wrapper.unmount) wrapper.unmount()
+    vi.useRealTimers()
   })
 
   describe('animation', () => {
     SUI.DIRECTIONAL_TRANSITIONS.forEach((animation) => {
       it(`directional ${animation}`, () => {
-        wrapperMount(
-          <Transition animation={animation} transitionOnMount>
-            <p />
-          </Transition>,
-        )
+        const { getNode, setProps } = renderTransition({ animation, transitionOnMount: true })
 
-        wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
-        animation.split(' ').forEach((className) => wrapper.should.have.className(className))
-        wrapper.should.have.className('in')
+        expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+        animation.split(' ').forEach((className) => expect(getNode()).toHaveClass(className))
+        expect(getNode()).toHaveClass('in')
 
-        wrapper.setProps({ visible: false })
-        wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITING)
-        animation.split(' ').forEach((className) => wrapper.should.have.className(className))
-        wrapper.should.have.className('out')
+        setProps({ visible: false })
+        expectStatus(getNode(), TRANSITION_STATUS_EXITING)
+        animation.split(' ').forEach((className) => expect(getNode()).toHaveClass(className))
+        expect(getNode()).toHaveClass('out')
       })
     })
 
     SUI.STATIC_TRANSITIONS.forEach((animation) => {
       it(`static ${animation}`, () => {
-        wrapperMount(
-          <Transition animation={animation} transitionOnMount>
-            <p />
-          </Transition>,
-        )
+        const { getNode, setProps } = renderTransition({ animation, transitionOnMount: true })
 
-        wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
-        wrapper.should.have.className(animation)
-        wrapper.should.not.have.className('in')
+        expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+        expect(getNode()).toHaveClass(animation)
+        expect(getNode()).not.toHaveClass('in')
 
-        wrapper.setProps({ visible: false })
-        wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITING)
-        wrapper.should.have.className(animation)
-        wrapper.should.not.have.className('out')
+        setProps({ visible: false })
+        expectStatus(getNode(), TRANSITION_STATUS_EXITING)
+        expect(getNode()).toHaveClass(animation)
+        expect(getNode()).not.toHaveClass('out')
       })
     })
 
     it('supports custom animations', () => {
-      wrapperMount(
-        <Transition animation='jump' transitionOnMount>
-          <p />
-        </Transition>,
-      )
+      const { getNode, setProps } = renderTransition({ animation: 'jump', transitionOnMount: true })
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
-      wrapper.should.have.className('jump')
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+      expect(getNode()).toHaveClass('jump')
 
-      wrapper.setProps({ visible: false })
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITING)
-      wrapper.should.have.className('jump')
+      setProps({ visible: false })
+      expectStatus(getNode(), TRANSITION_STATUS_EXITING)
+      expect(getNode()).toHaveClass('jump')
     })
   })
 
   describe('className', () => {
     it("passes element's className", () => {
-      wrapperMount(
-        <Transition>
-          <p className='foo bar' />
-        </Transition>,
-      )
+      const { getNode } = renderTransition({}, <p className='foo bar' />)
 
-      wrapper.should.have.className('foo')
-      wrapper.should.have.className('bar')
+      expect(getNode()).toHaveClass('foo')
+      expect(getNode()).toHaveClass('bar')
     })
 
     it('adds classes when ENTERED', () => {
-      wrapperMount(
-        <Transition transitionOnMount={false}>
-          <p />
-        </Transition>,
-      )
+      const { getNode } = renderTransition({ transitionOnMount: false })
 
-      wrapper.should.have.className('visible')
-      wrapper.should.have.className('transition')
+      expect(getNode()).toHaveClass('visible')
+      expect(getNode()).toHaveClass('transition')
     })
 
     it('adds classes when ENTERING', () => {
-      wrapperMount(
-        <Transition transitionOnMount>
-          <p />
-        </Transition>,
-      )
+      const { getNode } = renderTransition({ transitionOnMount: true })
 
-      wrapper.should.have.className('animating')
-      wrapper.should.have.className('visible')
-      wrapper.should.have.className('transition')
+      expect(getNode()).toHaveClass('animating')
+      expect(getNode()).toHaveClass('visible')
+      expect(getNode()).toHaveClass('transition')
     })
 
     it('adds classes when EXITED', () => {
-      wrapperMount(
-        <Transition visible={false} mountOnShow={false} unmountOnHide={false}>
-          <p />
-        </Transition>,
-      )
+      const { getNode } = renderTransition({
+        visible: false,
+        mountOnShow: false,
+        unmountOnHide: false,
+      })
 
-      wrapper.should.have.className('hidden')
-      wrapper.should.have.className('transition')
+      expect(getNode()).toHaveClass('hidden')
+      expect(getNode()).toHaveClass('transition')
     })
 
     it('adds classes when EXITING', () => {
-      wrapperMount(
-        <Transition transitionOnMount={false}>
-          <p />
-        </Transition>,
-      )
-      wrapper.setProps({ visible: false })
+      const { getNode, setProps } = renderTransition({ transitionOnMount: false })
+      setProps({ visible: false })
 
-      wrapper.should.have.className('animating')
-      wrapper.should.have.className('visible')
-      wrapper.should.have.className('transition')
+      expect(getNode()).toHaveClass('animating')
+      expect(getNode()).toHaveClass('visible')
+      expect(getNode()).toHaveClass('transition')
     })
   })
 
   describe('directional', () => {
     it('adds classes when is "true"', () => {
-      wrapperMount(
-        <Transition directional transitionOnMount>
-          <p />
-        </Transition>,
-      )
+      const { getNode, setProps } = renderTransition({ directional: true, transitionOnMount: true })
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
-      wrapper.should.have.className('in')
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+      expect(getNode()).toHaveClass('in')
 
-      wrapper.setProps({ visible: false })
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITING)
-      wrapper.should.have.className('out')
+      setProps({ visible: false })
+      expectStatus(getNode(), TRANSITION_STATUS_EXITING)
+      expect(getNode()).toHaveClass('out')
     })
 
     it('do not add classes when is "false"', () => {
-      wrapperMount(
-        <Transition directional={false} transitionOnMount>
-          <p />
-        </Transition>,
-      )
+      const { getNode, setProps } = renderTransition({
+        directional: false,
+        transitionOnMount: true,
+      })
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
-      wrapper.should.have.not.className('in')
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+      expect(getNode()).not.toHaveClass('in')
 
-      wrapper.setProps({ visible: false })
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITING)
-      wrapper.should.have.not.className('out')
+      setProps({ visible: false })
+      expectStatus(getNode(), TRANSITION_STATUS_EXITING)
+      expect(getNode()).not.toHaveClass('out')
     })
   })
 
   describe('children', () => {
     it('clones element', () => {
-      wrapperShallow(
-        <Transition>
-          <p className='foo' />
-        </Transition>,
-      )
-      wrapper.should.have.descendants('p.foo')
+      const { container } = renderTransition({}, <p className='foo' />)
+
+      expect(container.querySelector('p.foo')).toBeInTheDocument()
     })
 
     it('returns null when UNMOUNTED', () => {
-      wrapperShallow(
-        <Transition mountOnShow={false} unmountOnHide={false} visible={false}>
-          <p className='foo bar' />
-        </Transition>,
+      // Heads up! `mountOnShow={false} unmountOnHide={false}` results in EXITED (see "sets statuses
+      // when mount is disabled"), `unmountOnHide` is required to get UNMOUNTED status
+      const { container } = renderTransition(
+        { mountOnShow: false, unmountOnHide: true, visible: false },
+        <p className='foo bar' />,
       )
-      wrapper.should.be.blank()
+
+      expect(container).toBeEmptyDOMElement()
     })
   })
 
   describe('constructor', () => {
     it('has default statuses', () => {
-      wrapperMount(
-        <Transition>
-          <p />
-        </Transition>,
-      )
+      const { getNode } = renderTransition()
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERED)
-      wrapper.find('p').should.not.have.data('test-next-status')
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERED)
+      expect(getNode()).not.toHaveAttribute('data-test-next-status')
     })
 
     it('sets statuses when `visible` is false', () => {
-      wrapperMount(
-        <Transition visible={false}>
-          <p />
-        </Transition>,
-      )
+      const { container } = renderTransition({ visible: false })
 
-      wrapper.should.have.not.descendants('p')
+      expect(container.querySelector('p')).not.toBeInTheDocument()
     })
 
     it('sets statuses when mount is disabled', () => {
-      wrapperMount(
-        <Transition visible={false} mountOnShow={false} unmountOnHide={false}>
-          <p />
-        </Transition>,
-      )
+      const { getNode } = renderTransition({
+        visible: false,
+        mountOnShow: false,
+        unmountOnHide: false,
+      })
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITED)
-      wrapper.find('p').should.not.have.data('test-next-status')
+      expectStatus(getNode(), TRANSITION_STATUS_EXITED)
+      expect(getNode()).not.toHaveAttribute('data-test-next-status')
     })
   })
 
   describe('duration', () => {
     it('does not apply to style when ENTERED', () => {
-      wrapperMount(
-        <Transition transitionOnMount={false}>
-          <p />
-        </Transition>,
-      )
+      const { getNode } = renderTransition({ transitionOnMount: false })
 
-      wrapper.should.not.have.style('animation-duration')
+      expect(getNode().style.animationDuration).toBe('')
     })
 
     it('applies default value to style when ENTERING', () => {
-      wrapperMount(
-        <Transition transitionOnMount>
-          <p />
-        </Transition>,
-      )
+      const { getNode } = renderTransition({ transitionOnMount: true })
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
-      wrapper.should.have.style('animation-duration', '500ms')
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+      expect(getNode()).toHaveStyle({ animationDuration: '500ms' })
     })
 
     it('applies numeric value to style when ENTERING', () => {
-      wrapperMount(
-        <Transition duration={1000} transitionOnMount>
-          <p />
-        </Transition>,
-      )
+      const { getNode } = renderTransition({ duration: 1000, transitionOnMount: true })
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
-      wrapper.should.have.style('animation-duration', '1000ms')
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+      expect(getNode()).toHaveStyle({ animationDuration: '1000ms' })
     })
 
     it('applies object value to style when ENTERING', () => {
-      wrapperMount(
-        <Transition duration={{ hide: 1000, show: 2000 }} transitionOnMount>
-          <p />
-        </Transition>,
-      )
+      const { getNode } = renderTransition({
+        duration: { hide: 1000, show: 2000 },
+        transitionOnMount: true,
+      })
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
-      wrapper.should.have.style('animation-duration', '2000ms')
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+      expect(getNode()).toHaveStyle({ animationDuration: '2000ms' })
     })
 
     it('does not apply to style when EXITED', () => {
-      wrapperMount(
-        <Transition visible={false} mountOnShow={false} unmountOnHide={false}>
-          <p />
-        </Transition>,
-      )
+      const { getNode } = renderTransition({
+        visible: false,
+        mountOnShow: false,
+        unmountOnHide: false,
+      })
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITED)
-      wrapper.should.not.have.style('animation-duration')
+      expectStatus(getNode(), TRANSITION_STATUS_EXITED)
+      expect(getNode().style.animationDuration).toBe('')
     })
 
     it('applies default value to style when EXITING', () => {
-      wrapperMount(
-        <Transition>
-          <p />
-        </Transition>,
-      )
+      const { getNode, setProps } = renderTransition()
 
-      wrapper.setProps({ visible: false })
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITING)
-      wrapper.should.have.style('animation-duration')
+      setProps({ visible: false })
+      expectStatus(getNode(), TRANSITION_STATUS_EXITING)
+      expect(getNode()).toHaveStyle({ animationDuration: '500ms' })
     })
 
     it('applies numeric value to style when EXITING', () => {
-      wrapperShallow(
-        <Transition duration={1000} transitionOnMount>
-          <p />
-        </Transition>,
-      )
+      const { getNode, setProps } = renderTransition({ duration: 1000 })
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
-      wrapper.should.have.style('animation-duration', '1000ms')
+      setProps({ visible: false })
+      expectStatus(getNode(), TRANSITION_STATUS_EXITING)
+      expect(getNode()).toHaveStyle({ animationDuration: '1000ms' })
     })
 
     it('applies object value to style when EXITING', () => {
-      wrapperMount(
-        <Transition duration={{ hide: 1000, show: 2000 }}>
-          <p />
-        </Transition>,
-      )
+      const { getNode, setProps } = renderTransition({ duration: { hide: 1000, show: 2000 } })
 
-      wrapper.setProps({ visible: false })
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITING)
-      wrapper.should.have.style('animation-duration', '1000ms')
+      setProps({ visible: false })
+      expectStatus(getNode(), TRANSITION_STATUS_EXITING)
+      expect(getNode()).toHaveStyle({ animationDuration: '1000ms' })
     })
   })
 
   describe('visible', () => {
     it('updates status when set to false while ENTERING', () => {
-      wrapperMount(
-        <Transition transitionOnMount>
-          <p />
-        </Transition>,
-      )
+      const { getNode, setProps } = renderTransition({ transitionOnMount: true })
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
 
-      wrapper.setProps({ visible: false })
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITING)
-      wrapper.find('p').should.have.data('test-next-status', TRANSITION_STATUS_EXITED)
+      setProps({ visible: false })
+      expectStatus(getNode(), TRANSITION_STATUS_EXITING)
+      expectNextStatus(getNode(), TRANSITION_STATUS_EXITED)
     })
 
     it('updates status when set to false while ENTERED', () => {
-      wrapperMount(
-        <Transition transitionOnMount={false}>
-          <p />
-        </Transition>,
-      )
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERED)
+      const { getNode, setProps } = renderTransition({ transitionOnMount: false })
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERED)
 
-      wrapper.setProps({ visible: false })
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITING)
-      wrapper.find('p').should.have.data('test-next-status', TRANSITION_STATUS_EXITED)
+      setProps({ visible: false })
+      expectStatus(getNode(), TRANSITION_STATUS_EXITING)
+      expectNextStatus(getNode(), TRANSITION_STATUS_EXITED)
     })
 
     it('updates status when set to true while UNMOUNTED', () => {
-      wrapperMount(
-        <Transition visible={false}>
-          <p />
-        </Transition>,
-      )
-      wrapper.should.have.not.descendants('p')
+      const { container, getNode, setProps } = renderTransition({ visible: false })
+      expect(container.querySelector('p')).not.toBeInTheDocument()
 
-      wrapper.setProps({ visible: true })
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
-      wrapper.find('p').should.have.data('test-next-status', TRANSITION_STATUS_ENTERED)
+      setProps({ visible: true })
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+      expectNextStatus(getNode(), TRANSITION_STATUS_ENTERED)
     })
 
-    it('updates next status when set to true while performs an ENTERING transition', (done) => {
-      wrapperMount(
-        <Transition duration={10} transitionOnMount onHide={done}>
-          <p />
-        </Transition>,
-      )
+    it('updates next status when set to true while performs an ENTERING transition', () => {
+      vi.useFakeTimers()
+      const onHide = vi.fn()
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
+      const { getNode, setProps } = renderTransition({
+        duration: 10,
+        transitionOnMount: true,
+        onHide,
+      })
 
-      wrapper.setProps({ visible: false })
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITING)
-      wrapper.find('p').should.have.data('test-next-status', TRANSITION_STATUS_EXITED)
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+
+      setProps({ visible: false })
+      expectStatus(getNode(), TRANSITION_STATUS_EXITING)
+      expectNextStatus(getNode(), TRANSITION_STATUS_EXITED)
+
+      advanceTimers(10)
+      expect(onHide).toHaveBeenCalledTimes(1)
+      expectStatus(getNode(), TRANSITION_STATUS_EXITED)
     })
 
-    it('updates next status when set to true while performs an EXITING transition', (done) => {
-      wrapperMount(
-        <Transition duration={10} onShow={done} visible>
-          <p />
-        </Transition>,
-      )
+    it('updates next status when set to true while performs an EXITING transition', () => {
+      vi.useFakeTimers()
+      const onShow = vi.fn()
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERED)
+      const { getNode, setProps } = renderTransition({ duration: 10, onShow, visible: true })
 
-      wrapper.setProps({ visible: false })
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITING)
-      wrapper.find('p').should.have.data('test-next-status', TRANSITION_STATUS_EXITED)
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERED)
 
-      wrapper.setProps({ visible: true })
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
-      wrapper.find('p').should.have.data('test-next-status', TRANSITION_STATUS_ENTERED)
+      setProps({ visible: false })
+      expectStatus(getNode(), TRANSITION_STATUS_EXITING)
+      expectNextStatus(getNode(), TRANSITION_STATUS_EXITED)
+
+      setProps({ visible: true })
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+      expectNextStatus(getNode(), TRANSITION_STATUS_ENTERED)
+
+      advanceTimers(10)
+      expect(onShow).toHaveBeenCalledTimes(1)
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERED)
     })
   })
 
   describe('onComplete', () => {
-    it('is called with (null, props) when transition completed', (done) => {
-      const onComplete = sandbox.spy()
-      const handleComplete = (...args) => {
-        onComplete(...args)
+    it('is called with (null, props) when transition completed', () => {
+      const onComplete = vi.fn()
 
-        onComplete.should.have.been.calledOnce()
-        onComplete.should.have.been.calledWithMatch(null, {
+      renderTransition({ duration: 0, onComplete, transitionOnMount: true })
+
+      expect(onComplete).toHaveBeenCalledTimes(1)
+      expect(onComplete).toHaveBeenCalledWith(
+        null,
+        expect.objectContaining({
           duration: 0,
           status: TRANSITION_STATUS_ENTERED,
-        })
-
-        done()
-      }
-
-      wrapperMount(
-        <Transition duration={0} onComplete={handleComplete} transitionOnMount>
-          <p />
-        </Transition>,
+        }),
       )
     })
 
-    it('is called after a render with visibility changes', (done) => {
+    it('is called after a render with visibility changes', () => {
       // This test ensures that a setTimeout will not be cleared on a simple rerender
       // https://github.com/Semantic-Org/Semantic-UI-React/issues/4059
+      vi.useFakeTimers()
+      const onComplete = vi.fn()
 
-      const onComplete = sandbox.spy()
+      const { setProps } = renderTransition({
+        duration: 200,
+        onComplete,
+        transitionOnMount: true,
+      })
 
-      wrapperMount(
-        <Transition duration={200} onComplete={onComplete} transitionOnMount>
-          <p />
-        </Transition>,
-      )
+      advanceTimers(100)
+      setProps({})
+      expect(onComplete).not.toHaveBeenCalled()
 
-      setTimeout(() => {
-        wrapper.setProps({})
-      }, 100)
-      setTimeout(() => {
-        onComplete.should.have.been.calledOnce()
-        done()
-      }, 250)
+      advanceTimers(150)
+      expect(onComplete).toHaveBeenCalledTimes(1)
     })
   })
 
   describe('onHide', () => {
-    it('is called with (null, props) when hidden', (done) => {
-      const onHide = sandbox.spy()
-      const handleHide = (...args) => {
-        onHide(...args)
+    it('is called with (null, props) when hidden', () => {
+      const onHide = vi.fn()
 
-        onHide.should.have.been.calledOnce()
-        onHide.should.have.been.calledWithMatch(null, {
+      const { setProps } = renderTransition({ duration: 0, onHide, transitionOnMount: false })
+      setProps({ visible: false })
+
+      expect(onHide).toHaveBeenCalledTimes(1)
+      expect(onHide).toHaveBeenCalledWith(
+        null,
+        expect.objectContaining({
           duration: 0,
           status: TRANSITION_STATUS_EXITED,
-        })
-
-        done()
-      }
-
-      wrapperMount(
-        <Transition duration={0} onHide={handleHide} transitionOnMount={false}>
-          <p />
-        </Transition>,
+        }),
       )
-      wrapper.setProps({ visible: false })
     })
 
-    it('depends on the specified duration', (done) => {
-      const onHide = sandbox.spy()
-      wrapperMount(
-        <Transition duration={{ hide: 200 }} onHide={onHide} transitionOnMount={false}>
-          <p />
-        </Transition>,
-      )
+    it('depends on the specified duration', () => {
+      vi.useFakeTimers()
+      const onHide = vi.fn()
 
-      wrapper.setProps({ visible: false })
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITING)
+      const { getNode, setProps } = renderTransition({
+        duration: { hide: 200 },
+        onHide,
+        transitionOnMount: false,
+      })
 
-      setTimeout(() => {
-        wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITING)
-      }, 100)
-      setTimeout(() => {
-        onHide.should.have.been.calledOnce()
-        wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITED)
+      setProps({ visible: false })
+      expectStatus(getNode(), TRANSITION_STATUS_EXITING)
 
-        done()
-      }, 200)
+      advanceTimers(100)
+      expectStatus(getNode(), TRANSITION_STATUS_EXITING)
+      expect(onHide).not.toHaveBeenCalled()
+
+      advanceTimers(100)
+      expect(onHide).toHaveBeenCalledTimes(1)
+      expectStatus(getNode(), TRANSITION_STATUS_EXITED)
     })
 
-    it('will be called once even during rerender', (done) => {
-      const onStart = sandbox.spy()
+    it('will be called once even during rerender', () => {
+      const onStart = vi.fn()
 
-      wrapperMount(
-        <Transition duration={200} onStart={onStart}>
-          <p />
-        </Transition>,
-      )
+      const { getNode, setProps } = renderTransition({ duration: 200, onStart })
 
-      wrapper.setProps({ visible: false })
+      setProps({ visible: false })
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITING)
-      wrapper.find('p').should.have.data('test-next-status', TRANSITION_STATUS_EXITED)
+      expectStatus(getNode(), TRANSITION_STATUS_EXITING)
+      expectNextStatus(getNode(), TRANSITION_STATUS_EXITED)
 
-      wrapper.setProps({})
+      setProps({})
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITING)
-      wrapper.find('p').should.have.data('test-next-status', TRANSITION_STATUS_EXITED)
+      expectStatus(getNode(), TRANSITION_STATUS_EXITING)
+      expectNextStatus(getNode(), TRANSITION_STATUS_EXITED)
 
-      onStart.should.have.been.calledOnce()
-      done()
+      expect(onStart).toHaveBeenCalledTimes(1)
     })
   })
 
   describe('onShow', () => {
-    it('is called with (null, props) when shown', (done) => {
-      const onShow = sandbox.spy()
-      const handleShow = (...args) => {
-        onShow(...args)
+    it('is called with (null, props) when shown', () => {
+      const onShow = vi.fn()
 
-        onShow.should.have.been.calledOnce()
-        onShow.should.have.been.calledWithMatch(null, {
+      renderTransition({ duration: 0, onShow, transitionOnMount: true })
+
+      expect(onShow).toHaveBeenCalledTimes(1)
+      expect(onShow).toHaveBeenCalledWith(
+        null,
+        expect.objectContaining({
           duration: 0,
           status: TRANSITION_STATUS_ENTERED,
-        })
-
-        done()
-      }
-
-      wrapperMount(
-        <Transition duration={0} onShow={handleShow} transitionOnMount>
-          <p />
-        </Transition>,
+        }),
       )
     })
 
-    it('depends on the specified duration', (done) => {
-      const onShow = sandbox.spy()
-      wrapperMount(
-        <Transition duration={{ show: 200 }} onShow={onShow} transitionOnMount>
-          <p />
-        </Transition>,
-      )
+    it('depends on the specified duration', () => {
+      vi.useFakeTimers()
+      const onShow = vi.fn()
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
+      const { getNode } = renderTransition({
+        duration: { show: 200 },
+        onShow,
+        transitionOnMount: true,
+      })
 
-      setTimeout(() => {
-        wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
-      }, 100)
-      setTimeout(() => {
-        onShow.should.have.been.calledOnce()
-        wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERED)
-        done()
-      }, 200)
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+
+      advanceTimers(100)
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+      expect(onShow).not.toHaveBeenCalled()
+
+      advanceTimers(100)
+      expect(onShow).toHaveBeenCalledTimes(1)
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERED)
     })
   })
 
   describe('onStart', () => {
-    it('is called with (null, props) when transition started', (done) => {
-      const onStart = sandbox.spy()
-      const handleStart = (...args) => {
-        onStart(...args)
+    it('is called with (null, props) when transition started', () => {
+      const onStart = vi.fn()
 
-        onStart.should.have.been.calledOnce()
-        onStart.should.have.been.calledWithMatch(null, {
+      renderTransition({ duration: 0, onStart, transitionOnMount: true })
+
+      expect(onStart).toHaveBeenCalledTimes(1)
+      expect(onStart).toHaveBeenCalledWith(
+        null,
+        expect.objectContaining({
           duration: 0,
           status: TRANSITION_STATUS_ENTERING,
-        })
-
-        done()
-      }
-
-      wrapperMount(
-        <Transition duration={0} onStart={handleStart} transitionOnMount>
-          <p />
-        </Transition>,
+        }),
       )
     })
 
-    it('will be called once even during rerender', (done) => {
-      const onStart = sandbox.spy()
+    it('will be called once even during rerender', () => {
+      const onStart = vi.fn()
 
-      wrapperMount(
-        <Transition duration={200} onStart={onStart} transitionOnMount>
-          <p />
-        </Transition>,
-      )
+      const { getNode, setProps } = renderTransition({
+        duration: 200,
+        onStart,
+        transitionOnMount: true,
+      })
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
-      wrapper.find('p').should.have.data('test-next-status', TRANSITION_STATUS_ENTERED)
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+      expectNextStatus(getNode(), TRANSITION_STATUS_ENTERED)
 
-      wrapper.setProps({})
+      setProps({})
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
-      wrapper.find('p').should.have.data('test-next-status', TRANSITION_STATUS_ENTERED)
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+      expectNextStatus(getNode(), TRANSITION_STATUS_ENTERED)
 
-      onStart.should.have.been.calledOnce()
-      done()
+      expect(onStart).toHaveBeenCalledTimes(1)
     })
   })
 
   describe('style', () => {
     it("passes element's style", () => {
-      wrapperShallow(
-        <Transition>
-          <p style={{ bottom: 5, top: 10 }} />
-        </Transition>,
-      )
+      const { getNode } = renderTransition({}, <p style={{ bottom: 5, top: 10 }} />)
 
-      wrapper.should.have.style('bottom', '5px')
-      wrapper.should.have.style('top', '10px')
+      expect(getNode()).toHaveStyle({ bottom: '5px', top: '10px' })
     })
   })
 
   describe('transitionOnMount', () => {
     it('sets statuses when is true', () => {
-      wrapperShallow(
-        <Transition transitionOnMount>
-          <p />
-        </Transition>,
-      )
+      const { getNode } = renderTransition({ transitionOnMount: true })
 
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_ENTERING)
-      wrapper.find('p').should.have.data('test-next-status', TRANSITION_STATUS_ENTERED)
+      expectStatus(getNode(), TRANSITION_STATUS_ENTERING)
+      expectNextStatus(getNode(), TRANSITION_STATUS_ENTERED)
     })
   })
 
   describe('unmountOnHide', () => {
     it('unmounts child when true', () => {
-      wrapperMount(
-        <Transition duration={0} transitionOnMount={false} unmountOnHide>
-          <p />
-        </Transition>,
-      )
+      const { container, setProps } = renderTransition({
+        duration: 0,
+        transitionOnMount: false,
+        unmountOnHide: true,
+      })
 
-      wrapper.setProps({ visible: false })
-      wrapper.update()
-      wrapper.should.have.not.descendants('p')
+      setProps({ visible: false })
+      expect(container.querySelector('p')).not.toBeInTheDocument()
     })
 
     it('lefts mounted when false', () => {
-      wrapperMount(
-        <Transition duration={0} transitionOnMount={false} unmountOnHide={false}>
-          <p />
-        </Transition>,
-      )
+      const { getNode, setProps } = renderTransition({
+        duration: 0,
+        transitionOnMount: false,
+        unmountOnHide: false,
+      })
 
-      wrapper.setProps({ visible: false })
-      wrapper.update()
-      wrapper.find('p').should.have.data('test-status', TRANSITION_STATUS_EXITED)
+      setProps({ visible: false })
+      expectStatus(getNode(), TRANSITION_STATUS_EXITED)
     })
   })
 })

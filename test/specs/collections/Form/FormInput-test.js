@@ -1,7 +1,8 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import FormInput from 'src/collections/Form/FormInput'
-import Input from 'src/elements/Input/Input'
 import * as common from 'test/specs/commonTests'
 
 describe('FormInput', () => {
@@ -54,8 +55,12 @@ describe('FormInput', () => {
   common.forwardsRef(FormInput, { tagName: 'input' })
 
   it('renders a FormField with a Input control', () => {
-    shallow(<FormInput />)
-      .find('FormField')
-      .should.have.prop('control', Input)
+    const { container } = render(<FormInput />)
+    const field = container.firstElementChild
+
+    expect(field.tagName).toBe('DIV')
+    expect(field).toHaveClass('field')
+    expect(field.firstElementChild).toHaveClass('ui', 'input')
+    expect(field.firstElementChild.firstElementChild.tagName).toBe('INPUT')
   })
 })

@@ -1,4 +1,5 @@
 import _ from 'lodash'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import { objectDiff } from 'src/lib'
 
@@ -17,7 +18,7 @@ describe('objectDiff', () => {
     }))
   })
 
-  const assertDiff = (diff) => objectDiff(a, b).should.deep.equal(diff)
+  const assertDiff = (diff) => expect(objectDiff(a, b)).toStrictEqual(diff)
 
   it('picks up undefined values', () => {
     b.nil = undefined

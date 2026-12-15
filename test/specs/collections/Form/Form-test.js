@@ -1,6 +1,8 @@
+import { createEvent, fireEvent, render } from '@testing-library/react'
 import faker from 'faker'
 import _ from 'lodash'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import Form from 'src/collections/Form/Form'
 import FormButton from 'src/collections/Form/FormButton'
@@ -14,7 +16,7 @@ import FormSelect from 'src/collections/Form/FormSelect'
 import FormTextArea from 'src/collections/Form/FormTextArea'
 import { SUI } from 'src/lib'
 import * as common from 'test/specs/commonTests'
-import { consoleUtil, sandbox } from 'test/utils'
+import { consoleUtil } from 'test/utils'
 
 describe('Form', () => {
   common.isConformant(Form)
@@ -54,62 +56,85 @@ describe('Form', () => {
 
   describe('action', () => {
     it('is not set by default', () => {
-      shallow(<Form />).should.not.have.prop('action')
+      const { container } = render(<Form />)
+
+      expect(container.firstElementChild).not.toHaveAttribute('action')
     })
 
     it('applied when defined', () => {
       const action = faker.internet.url()
+      const { container } = render(<Form action={action} />)
 
-      shallow(<Form action={action} />).should.have.prop('action', action)
+      expect(container.firstElementChild).toHaveAttribute('action', action)
     })
   })
 
   describe('onSubmit', () => {
+    const submit = (element) => {
+      const event = createEvent.submit(element)
+      fireEvent(element, event)
+
+      return event
+    }
+
     it('prevents default on the event when there is no action', () => {
       // Heads up!
       // In this test we pass some invalid values to verify correct work.
       consoleUtil.disableOnce()
 
-      const event = { preventDefault: sandbox.spy() }
+      const { container: defaultContainer } = render(<Form />)
+      const { container: falseContainer } = render(<Form action={false} />)
+      const { container: nullContainer } = render(<Form action={null} />)
 
-      shallow(<Form />).simulate('submit', event)
-      shallow(<Form action={false} />).simulate('submit', event)
-      shallow(<Form action={null} />).simulate('submit', event)
-
-      event.preventDefault.should.have.been.calledThrice()
+      expect(submit(defaultContainer.firstElementChild).defaultPrevented).toBe(true)
+      expect(submit(falseContainer.firstElementChild).defaultPrevented).toBe(true)
+      expect(submit(nullContainer.firstElementChild).defaultPrevented).toBe(true)
     })
 
     it('does not prevent default on the event when there is an action', () => {
-      const event = { preventDefault: sandbox.spy() }
+      const { container: actionContainer } = render(<Form action='do not prevent default!' />)
+      const { container: emptyContainer } = render(<Form action='' />)
 
-      shallow(<Form action='do not prevent default!' />).simulate('submit', event)
-
-      shallow(<Form action='' />).simulate('submit', event)
-
-      event.preventDefault.should.not.have.been.called()
+      expect(submit(actionContainer.firstElementChild).defaultPrevented).toBe(false)
+      expect(submit(emptyContainer.firstElementChild).defaultPrevented).toBe(false)
     })
 
     it('is called with (e, props) on submit', () => {
-      const onSubmit = sandbox.spy()
-      const event = { name: 'foo' }
+      const onSubmit = vi.fn()
       const props = { 'data-bar': 'baz' }
 
-      shallow(<Form {...props} onSubmit={onSubmit} />).simulate('submit', event)
+      const { container } = render(<Form {...props} onSubmit={onSubmit} />)
+      fireEvent.submit(container.firstElementChild)
 
-      onSubmit.should.have.been.calledOnce()
-      onSubmit.should.have.been.calledWithMatch(event, props)
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'submit' }),
+        expect.objectContaining(props),
+      )
     })
 
     it('passes all args to onSubmit', () => {
-      const onSubmit = sandbox.spy()
+      const onSubmit = vi.fn()
       const props = { 'data-baz': 'baz' }
-      const event = { fake: 'event' }
       const args = ['some', 'extra', 'args']
 
-      shallow(<Form {...props} onSubmit={onSubmit} />).simulate('submit', event, ...args)
+      // Emulates a third party form element that passes own args to `onSubmit()`
+      const FormWithArgs = React.forwardRef(function FormWithArgs(
+        { onSubmit: handleSubmit, ...rest },
+        ref,
+      ) {
+        return <form {...rest} onSubmit={(e) => handleSubmit(e, ...args)} ref={ref} />
+      })
 
-      onSubmit.should.have.been.calledOnce()
-      onSubmit.should.have.been.calledWithMatch(event, props, ...args)
+      const { container } = render(<Form {...props} as={FormWithArgs} onSubmit={onSubmit} />)
+      fireEvent.submit(container.firstElementChild)
+
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'submit' }),
+        expect.objectContaining(props),
+        ...args,
+      )
     })
   })
 })

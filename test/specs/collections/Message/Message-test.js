@@ -1,5 +1,7 @@
+import { fireEvent, render } from '@testing-library/react'
 import _ from 'lodash'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import Message from 'src/collections/Message/Message'
 import MessageContent from 'src/collections/Message/MessageContent'
@@ -7,7 +9,6 @@ import MessageHeader from 'src/collections/Message/MessageHeader'
 import MessageList from 'src/collections/Message/MessageList'
 import { SUI } from 'src/lib'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
 
 describe('Message', () => {
   common.isConformant(Message)
@@ -58,51 +59,69 @@ describe('Message', () => {
 
   describe('header', () => {
     it('adds MessageContent when defined', () => {
-      shallow(<Message header='This is a message' />).should.have.descendants('MessageContent')
+      const { container } = render(<Message header='This is a message' />)
+      const content = container.firstElementChild.querySelector(':scope > div.content')
+
+      expect(content).toBeInTheDocument()
+      expect(content.querySelector('.header')).toHaveTextContent('This is a message')
     })
   })
 
   describe('icon', () => {
     it('does not have MessageContent by default', () => {
-      shallow(<Message />).should.not.have.descendants('.content')
+      const { container } = render(<Message />)
+
+      expect(container.querySelector('.content')).toBeNull()
     })
     it('renders children when "true"', () => {
       const text = 'child text'
       const node = <div id='foo' />
 
-      shallow(<Message icon>{text}</Message>).should.have.text(text)
+      const { container: textContainer } = render(<Message icon>{text}</Message>)
+      expect(textContainer.firstElementChild.textContent).toBe(text)
 
-      shallow(<Message icon>{node}</Message>).should.contain(node)
+      const { container: nodeContainer } = render(<Message icon>{node}</Message>)
+      expect(nodeContainer.firstElementChild.querySelector('div#foo')).toBeInTheDocument()
     })
   })
 
   describe('list', () => {
     it('adds MessageContent when defined', () => {
-      shallow(<Message list={[]} />).should.have.descendants('MessageContent')
+      const { container } = render(<Message list={[]} />)
+      const content = container.firstElementChild.querySelector(':scope > div.content')
+
+      expect(content).toBeInTheDocument()
+      expect(content.querySelector('ul.list')).toBeInTheDocument()
     })
   })
 
   describe('onDismiss', () => {
     it('has no close icon by default', () => {
-      shallow(<Message />).should.not.have.descendants('.close.icon')
+      const { container } = render(<Message />)
+
+      expect(container.querySelector('.close.icon')).toBeNull()
     })
 
     it('adds a close icon when defined', () => {
-      render(<Message onDismiss={() => undefined} />).should.have.descendants('.close.icon')
+      const { container } = render(<Message onDismiss={() => undefined} />)
+
+      expect(container.querySelector('.close.icon')).toBeInTheDocument()
     })
 
     it('is called with (event) on close icon click', () => {
-      const event = { fake: 'event data' }
       const props = { icon: true }
 
-      const spy = sandbox.spy()
-      const wrapper = mount(<Message {...props} onDismiss={spy} />)
+      const spy = vi.fn()
+      const { container } = render(<Message {...props} onDismiss={spy} />)
 
-      wrapper.should.have.descendants('.close.icon')
-      wrapper.find('.close.icon').simulate('click', event)
+      expect(container.querySelector('.close.icon')).toBeInTheDocument()
+      fireEvent.click(container.querySelector('.close.icon'))
 
-      spy.should.have.been.calledOnce()
-      spy.should.have.been.calledWithMatch(event, props)
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(spy).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining(props),
+      )
     })
   })
 })

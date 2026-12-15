@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import CommentAuthor from 'src/views/Comment/CommentAuthor'
 import * as common from 'test/specs/commonTests'
 

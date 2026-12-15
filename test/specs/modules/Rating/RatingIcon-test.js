@@ -1,9 +1,12 @@
+import { createEvent, fireEvent, render } from '@testing-library/react'
 import keyboardKey from 'keyboard-key'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import RatingIcon from 'src/modules/Rating/RatingIcon'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
+
+const keyUpEvent = expect.objectContaining({ type: 'keyup' })
 
 describe('RatingIcon', () => {
   common.isConformant(RatingIcon)
@@ -14,45 +17,53 @@ describe('RatingIcon', () => {
 
   describe('onClick', () => {
     it('calls onClick with (e, data) when space key is pressed', () => {
-      const onClick = sandbox.spy()
-      const event = { keyCode: keyboardKey.Spacebar, preventDefault: sandbox.spy() }
+      const onClick = vi.fn()
+      const { container } = render(<RatingIcon index={0} onClick={onClick} />)
+      const node = container.firstElementChild
+      const event = createEvent.keyUp(node, { keyCode: keyboardKey.Spacebar })
 
-      mount(<RatingIcon index={0} onClick={onClick} />).simulate('keyup', event)
+      fireEvent(node, event)
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch(event, { index: 0 })
-      event.preventDefault.should.have.been.calledOnce()
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(keyUpEvent, expect.objectContaining({ index: 0 }))
+      expect(event.defaultPrevented).toBe(true)
     })
 
     it('calls onClick with (e, data) when enter key is pressed', () => {
-      const onClick = sandbox.spy()
-      const event = { keyCode: keyboardKey.Enter, preventDefault: sandbox.spy() }
+      const onClick = vi.fn()
+      const { container } = render(<RatingIcon index={0} onClick={onClick} />)
+      const node = container.firstElementChild
+      const event = createEvent.keyUp(node, { keyCode: keyboardKey.Enter })
 
-      mount(<RatingIcon index={0} onClick={onClick} />).simulate('keyup', event)
+      fireEvent(node, event)
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch(event, { index: 0 })
-      event.preventDefault.should.have.been.calledOnce()
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(keyUpEvent, expect.objectContaining({ index: 0 }))
+      expect(event.defaultPrevented).toBe(true)
     })
 
     it('does not call onClick when non space/enter key is pressed', () => {
-      const onClick = sandbox.spy()
-      const event = { keyCode: keyboardKey.A, preventDefault: sandbox.spy() }
+      const onClick = vi.fn()
+      const { container } = render(<RatingIcon onClick={onClick} />)
+      const node = container.firstElementChild
+      const event = createEvent.keyUp(node, { keyCode: keyboardKey.A })
 
-      shallow(<RatingIcon onClick={onClick} />).simulate('keyup', event)
+      fireEvent(node, event)
 
-      onClick.should.not.have.been.called()
-      event.preventDefault.should.not.have.been.called()
+      expect(onClick).not.toHaveBeenCalled()
+      expect(event.defaultPrevented).toBe(false)
     })
   })
 
   describe('onKeyUp', () => {
     it('calls onKeyUp with (e, data) when key is pressed', () => {
-      const onKeyUp = sandbox.spy()
-      mount(<RatingIcon index={0} onKeyUp={onKeyUp} />).simulate('keyup')
+      const onKeyUp = vi.fn()
+      const { container } = render(<RatingIcon index={0} onKeyUp={onKeyUp} />)
 
-      onKeyUp.should.have.been.calledOnce()
-      onKeyUp.should.have.been.calledWithMatch({}, { index: 0 })
+      fireEvent.keyUp(container.firstElementChild)
+
+      expect(onKeyUp).toHaveBeenCalledTimes(1)
+      expect(onKeyUp).toHaveBeenCalledWith(keyUpEvent, expect.objectContaining({ index: 0 }))
     })
   })
 })

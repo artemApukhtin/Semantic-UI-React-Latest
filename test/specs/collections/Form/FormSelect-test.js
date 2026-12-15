@@ -1,6 +1,7 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
-import Select from 'src/addons/Select/Select'
 import FormSelect from 'src/collections/Form/FormSelect'
 import * as common from 'test/specs/commonTests'
 
@@ -14,8 +15,11 @@ describe('FormSelect', () => {
   common.forwardsRef(FormSelect, { requiredProps })
 
   it('renders a FormField with a Select control', () => {
-    shallow(<FormSelect {...requiredProps} />)
-      .find('FormField')
-      .should.have.prop('control', Select)
+    const { container } = render(<FormSelect {...requiredProps} />)
+    const field = container.firstElementChild
+
+    expect(field.tagName).toBe('DIV')
+    expect(field).toHaveClass('field')
+    expect(field.firstElementChild).toHaveClass('ui', 'selection', 'dropdown')
   })
 })

@@ -1,7 +1,9 @@
+import { render } from '@testing-library/react'
 import * as React from 'react'
 import * as ReactIs from 'react-is'
+import { describe, expect, it, vi } from 'vitest'
 
-import { consoleUtil, sandbox } from 'test/utils'
+import { consoleUtil } from 'test/utils'
 
 /**
  * Assert a Component correctly implements a shorthand create method.
@@ -14,23 +16,25 @@ export default function forwardsRef(Component, options = {}) {
     const RootComponent = isMemoized ? Component.type : Component
 
     it('is produced by React.forwardRef() call', () => {
-      expect(ReactIs.isForwardRef(<RootComponent {...requiredProps} />)).to.equal(true)
+      expect(ReactIs.isForwardRef(<RootComponent {...requiredProps} />)).toBe(true)
     })
 
     it('a render function is anonymous', () => {
       const innerFunctionName = RootComponent.render.name
-      expect(innerFunctionName).to.equal('')
+
+      // React 19 in development assigns "displayName" of forwardRef() component to its render function
+      expect(['', RootComponent.displayName]).toContain(innerFunctionName)
     })
 
     it(`forwards ref to "${tagName}"`, () => {
-      const ref = sandbox.spy()
+      const ref = vi.fn()
 
-      // mount() can produce "validateNesting" error from React when elements like "td" are mounted
+      // render() can produce "validateNesting" error from React when elements like "td" are rendered
       consoleUtil.disableOnce()
-      mount(<Component {...requiredProps} ref={ref} />)
+      render(<Component {...requiredProps} ref={ref} />)
 
-      ref.should.have.been.calledOnce()
-      ref.should.have.been.calledWithMatch({ tagName: tagName.toUpperCase() })
+      expect(ref).toHaveBeenCalledTimes(1)
+      expect(ref.mock.calls[0][0]).toHaveProperty('tagName', tagName.toUpperCase())
     })
   })
 }

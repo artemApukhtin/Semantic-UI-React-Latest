@@ -1,4 +1,5 @@
 import _ from 'lodash'
+import { describe } from 'vitest'
 
 import { SUI } from 'src/lib'
 import CardMeta from 'src/views/Card/CardMeta'

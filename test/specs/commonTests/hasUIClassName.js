@@ -1,4 +1,7 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { expect, it } from 'vitest'
+
 import helpers from './commonHelpers'
 
 /**
@@ -13,8 +16,8 @@ export default (Component, options = {}) => {
 
   it('has the "ui" className', () => {
     assertRequired(Component, 'a `Component`')
-    const wrapper = mount(<Component {...requiredProps} />)
+    const { container } = render(<Component {...requiredProps} />)
 
-    wrapper.should.have.className('ui')
+    expect(container.firstElementChild).toHaveClass('ui')
   })
 }

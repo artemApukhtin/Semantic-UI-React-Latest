@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import ListDescription from 'src/elements/List/ListDescription'
 import * as common from 'test/specs/commonTests'
 

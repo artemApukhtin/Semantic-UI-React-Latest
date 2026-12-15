@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import Breadcrumb from 'src/collections/Breadcrumb/Breadcrumb'
 import BreadcrumbDivider from 'src/collections/Breadcrumb/BreadcrumbDivider'
@@ -16,7 +18,9 @@ describe('Breadcrumb', () => {
   })
 
   it('renders a <div /> element', () => {
-    shallow(<Breadcrumb />).should.have.tagName('div')
+    const { container } = render(<Breadcrumb />)
+
+    expect(container.firstElementChild.tagName).toBe('DIV')
   })
 
   const sections = [
@@ -25,16 +29,17 @@ describe('Breadcrumb', () => {
   ]
 
   it('renders children with `sections` prop', () => {
-    const wrapper = shallow(<Breadcrumb sections={sections} />)
+    const { container } = render(<Breadcrumb sections={sections} />)
+    const root = container.firstElementChild
 
-    wrapper.should.have.exactly(1).descendants(BreadcrumbDivider)
-    wrapper.should.have.exactly(2).descendants(BreadcrumbSection)
+    expect(root.querySelectorAll('.divider')).toHaveLength(1)
+    expect(root.querySelectorAll('.section')).toHaveLength(2)
   })
 
   it('renders defined divider with `divider` prop', () => {
-    const wrapper = mount(<Breadcrumb sections={sections} divider='>' />)
-    const divider = wrapper.find(BreadcrumbDivider).first()
+    const { container } = render(<Breadcrumb sections={sections} divider='>' />)
+    const divider = container.querySelector('.divider')
 
-    divider.should.contain.text('>')
+    expect(divider).toHaveTextContent('>')
   })
 })

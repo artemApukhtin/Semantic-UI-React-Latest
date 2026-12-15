@@ -1,8 +1,9 @@
+import { fireEvent, render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import PaginationItem from 'src/addons/Pagination/PaginationItem'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
 
 describe('PaginationItem', () => {
   common.isConformant(PaginationItem)
@@ -11,95 +12,115 @@ describe('PaginationItem', () => {
 
   describe('active', () => {
     it('is "undefined" by default', () => {
-      shallow(<PaginationItem />).should.have.not.prop('active')
+      const { container } = render(<PaginationItem />)
+
+      expect(container.firstElementChild).not.toHaveClass('active')
+      expect(container.firstElementChild).not.toHaveAttribute('aria-current')
     })
 
     it('can pass its value', () => {
-      shallow(<PaginationItem active />).should.have.prop('active', true)
+      const { container } = render(<PaginationItem active />)
+
+      expect(container.firstElementChild).toHaveClass('active')
     })
   })
 
   describe('aria-current', () => {
     it('matches the values of "active" prop by default', () => {
-      shallow(<PaginationItem active />).should.have.prop('aria-current', true)
+      const { container } = render(<PaginationItem active />)
+
+      expect(container.firstElementChild).toHaveAttribute('aria-current', 'true')
     })
 
     it('can be overridden', () => {
-      shallow(<PaginationItem active aria-current={false} />).should.have.prop(
-        'aria-current',
-        false,
-      )
+      const { container } = render(<PaginationItem active aria-current={false} />)
+
+      expect(container.firstElementChild).toHaveAttribute('aria-current', 'false')
     })
   })
 
   describe('disabled', () => {
     it('is "false" by default', () => {
-      const wrapper = shallow(<PaginationItem />)
+      const { container } = render(<PaginationItem />)
 
-      wrapper.should.have.prop('disabled', false)
-      wrapper.should.have.prop('aria-disabled', false)
+      expect(container.firstElementChild).not.toHaveClass('disabled')
+      expect(container.firstElementChild).toHaveAttribute('aria-disabled', 'false')
     })
 
     it('is "true" when "type" is "ellipsisItem"', () => {
-      const wrapper = shallow(<PaginationItem type='ellipsisItem' />)
+      const { container } = render(<PaginationItem type='ellipsisItem' />)
 
-      wrapper.should.have.prop('disabled', true)
-      wrapper.should.have.prop('aria-disabled', true)
+      expect(container.firstElementChild).toHaveClass('disabled')
+      expect(container.firstElementChild).toHaveAttribute('aria-disabled', 'true')
     })
 
     it('can be overridden', () => {
-      const wrapper = shallow(<PaginationItem disabled />)
+      const { container } = render(<PaginationItem disabled />)
 
-      wrapper.should.have.prop('disabled', true)
-      wrapper.should.have.prop('aria-disabled', true)
+      expect(container.firstElementChild).toHaveClass('disabled')
+      expect(container.firstElementChild).toHaveAttribute('aria-disabled', 'true')
     })
   })
 
   describe('onClick', () => {
     it('is called with (e, props) when clicked', () => {
-      const event = { target: null }
-      const onClick = sandbox.spy()
+      const onClick = vi.fn()
+      const { container } = render(<PaginationItem onClick={onClick} />)
 
-      shallow(<PaginationItem onClick={onClick} />).simulate('click', event)
+      fireEvent.click(container.firstElementChild)
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch(event, { onClick })
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(expect.objectContaining({ type: 'click' }), {
+        onClick,
+      })
     })
 
     it('is called with (e, props) when "Enter" is pressed', () => {
-      const event = { key: 'Enter', target: null }
-      const onClick = sandbox.spy()
+      const onClick = vi.fn()
+      const { container } = render(<PaginationItem onClick={onClick} />)
 
-      shallow(<PaginationItem onClick={onClick} />).simulate('keyDown', event)
+      fireEvent.keyDown(container.firstElementChild, { key: 'Enter', keyCode: 13 })
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch(event, { onClick })
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'keydown', key: 'Enter' }),
+        { onClick },
+      )
     })
   })
 
   describe('onKeyDown', () => {
     it('is called with (e, props) when clicked', () => {
-      const event = { key: 'Enter', target: null }
-      const onKeyDown = sandbox.spy()
+      const onKeyDown = vi.fn()
+      const { container } = render(<PaginationItem onKeyDown={onKeyDown} />)
 
-      shallow(<PaginationItem onKeyDown={onKeyDown} />).simulate('keyDown', event)
+      fireEvent.keyDown(container.firstElementChild, { key: 'Enter', keyCode: 13 })
 
-      onKeyDown.should.have.been.calledOnce()
-      onKeyDown.should.have.been.calledWithMatch(event, { onKeyDown })
+      expect(onKeyDown).toHaveBeenCalledTimes(1)
+      expect(onKeyDown).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'keydown', key: 'Enter' }),
+        { onKeyDown },
+      )
     })
   })
 
   describe('tabIndex', () => {
     it('is "0" by default', () => {
-      shallow(<PaginationItem />).should.have.prop('tabIndex', 0)
+      const { container } = render(<PaginationItem />)
+
+      expect(container.firstElementChild).toHaveAttribute('tabindex', '0')
     })
 
     it('is "-1" when "type" is "ellipsisItem"', () => {
-      shallow(<PaginationItem type='ellipsisItem' />).should.have.prop('tabIndex', -1)
+      const { container } = render(<PaginationItem type='ellipsisItem' />)
+
+      expect(container.firstElementChild).toHaveAttribute('tabindex', '-1')
     })
 
     it('can be overridden', () => {
-      shallow(<PaginationItem tabIndex={5} />).should.have.prop('tabIndex', 5)
+      const { container } = render(<PaginationItem tabIndex={5} />)
+
+      expect(container.firstElementChild).toHaveAttribute('tabindex', '5')
     })
   })
 })

@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import PlaceholderImage from 'src/elements/Placeholder/PlaceholderImage'
 import * as common from 'test/specs/commonTests'
 

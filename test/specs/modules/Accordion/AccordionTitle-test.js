@@ -1,8 +1,9 @@
+import { fireEvent, render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import AccordionTitle from 'src/modules/Accordion/AccordionTitle'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
 
 describe('AccordionTitle', () => {
   common.isConformant(AccordionTitle)
@@ -19,14 +20,17 @@ describe('AccordionTitle', () => {
 
   describe('onClick', () => {
     it('is called with (e, { name, index }) when clicked', () => {
-      const onClick = sandbox.spy()
-      const event = { target: null }
+      const onClick = vi.fn()
       const props = { content: 'title', index: 0 }
 
-      mount(<AccordionTitle onClick={onClick} {...props} />).simulate('click', event)
+      const { container } = render(<AccordionTitle onClick={onClick} {...props} />)
+      fireEvent.click(container.firstElementChild)
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch(event, props)
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining(props),
+      )
     })
   })
 })

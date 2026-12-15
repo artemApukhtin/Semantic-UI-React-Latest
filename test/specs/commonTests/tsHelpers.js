@@ -1,6 +1,12 @@
 import _ from 'lodash'
 import { createSourceFile, forEachChild, ScriptTarget, SyntaxKind } from 'typescript'
 
+const tsFiles = import.meta.glob('../../../src/**/*.d.ts', {
+  eager: true,
+  import: 'default',
+  query: '?raw',
+})
+
 const isAnyKeyword = ({ kind }) => kind === SyntaxKind.AnyKeyword
 const isIndexSignature = ({ kind }) => kind === SyntaxKind.IndexSignature
 const isInterface = ({ kind }) => kind === SyntaxKind.InterfaceDeclaration
@@ -100,9 +106,7 @@ export const hasAnySignature = (nodes) => {
 }
 
 export const requireTs = (tsPath) => {
-  try {
-    return require(`!raw-loader!../../../src/${tsPath}`).default
-  } catch (e) {
-    return false
-  }
+  const content = tsFiles[`../../../src/${tsPath}`]
+
+  return content === undefined ? false : content
 }

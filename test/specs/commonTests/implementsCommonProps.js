@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React, { createElement } from 'react'
+import { describe, expect, it } from 'vitest'
 
 import Button from 'src/elements/Button'
 import Icon from 'src/elements/Icon'
@@ -6,7 +8,13 @@ import Image from 'src/elements/Image'
 import Label from 'src/elements/Label'
 import { numberToWord, SUI } from 'src/lib'
 import implementsShorthandProp from './implementsShorthandProp'
-import { noClassNameFromBoolProps, noDefaultClassNameFromProp } from './classNameHelpers'
+import {
+  assertHasClassName,
+  assertHasNoClassName,
+  getClassName,
+  noClassNameFromBoolProps,
+  noDefaultClassNameFromProp,
+} from './classNameHelpers'
 import helpers from './commonHelpers'
 
 /**
@@ -181,7 +189,8 @@ export const implementsMultipleProp = (Component, propKey, propValues) => {
 
     propValues.forEach((propVal) => {
       it(`adds "${propVal} ${propKey}" to className`, () => {
-        shallow(createElement(Component, { [propKey]: propVal })).should.have.className(
+        assertHasClassName(
+          getClassName(createElement(Component, { [propKey]: propVal })),
           `${propVal} ${propKey}`,
         )
       })
@@ -191,7 +200,10 @@ export const implementsMultipleProp = (Component, propKey, propValues) => {
       const className = propValues.map((prop) => `${prop} ${propKey}`).join(' ')
       const propValue = propValues.join(' ')
 
-      shallow(createElement(Component, { [propKey]: propValue })).should.have.className(className)
+      assertHasClassName(
+        getClassName(createElement(Component, { [propKey]: propValue })),
+        className,
+      )
     })
   })
 }
@@ -220,18 +232,16 @@ export const implementsTextAlignProp = (
     alignments.forEach((propVal) => {
       if (propVal === 'justified') {
         it('adds "justified" without "aligned" to className', () => {
-          shallow(<Component {...requiredProps} textAlign='justified' />).should.have.className(
-            'justified',
-          )
+          const className = getClassName(<Component {...requiredProps} textAlign='justified' />)
 
-          shallow(<Component {...requiredProps} textAlign='justified' />).should.not.have.className(
-            'aligned',
-          )
+          assertHasClassName(className, 'justified')
+          assertHasNoClassName(className, 'aligned')
         })
       } else {
         it(`adds "${propVal} aligned" to className`, () => {
-          shallow(<Component {...requiredProps} textAlign={propVal} />).should.have.className(
-            `${propVal} ${'aligned'}`,
+          assertHasClassName(
+            getClassName(<Component {...requiredProps} textAlign={propVal} />),
+            `${propVal} aligned`,
           )
         })
       }
@@ -262,11 +272,10 @@ export const implementsVerticalAlignProp = (
 
     alignments.forEach((propVal) => {
       it(`adds "${propVal} aligned" to className`, () => {
-        const wrapper = shallow(<Component {...requiredProps} verticalAlign={propVal} />, {
-          autoNesting: true,
-        })
-
-        wrapper.should.have.className(`${propVal} ${'aligned'}`)
+        assertHasClassName(
+          getClassName(<Component {...requiredProps} verticalAlign={propVal} />),
+          `${propVal} aligned`,
+        )
       })
     })
   })
@@ -300,17 +309,19 @@ export const implementsWidthProp = (Component, widths = SUI.WIDTHS, options = {}
           ? `${numberToWord(width)} ${widthClass}`
           : numberToWord(width)
 
-        shallow(
-          createElement(Component, { ...requiredProps, [propKey]: width }),
-        ).should.have.className(expectClass)
+        assertHasClassName(
+          getClassName(createElement(Component, { ...requiredProps, [propKey]: width })),
+          expectClass,
+        )
       })
     })
 
     if (canEqual) {
       it('adds "equal width" to className', () => {
-        shallow(
-          createElement(Component, { ...requiredProps, [propKey]: 'equal' }),
-        ).should.have.className('equal width')
+        assertHasClassName(
+          getClassName(createElement(Component, { ...requiredProps, [propKey]: 'equal' })),
+          'equal width',
+        )
       })
     }
   })
@@ -334,11 +345,10 @@ export const labelImplementsHtmlForProp = (Component, options = {}) => {
       const id = 'id-for-test'
       const label = 'label-for-test'
 
-      const wrapper = mount(<Component {...requiredProps} id={id} label={label} />)
-      const labelNode = wrapper.find('label')
+      const { container } = render(<Component {...requiredProps} id={id} label={label} />)
 
-      wrapper.should.to.have.descendants(`#${id}`)
-      labelNode.should.have.prop('htmlFor', id)
+      expect(container.querySelector(`#${id}`)).not.toBeNull()
+      expect(container.querySelector('label')).toHaveAttribute('for', id)
     })
   })
 }

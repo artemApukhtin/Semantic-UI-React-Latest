@@ -1,39 +1,11 @@
+import { fireEvent, render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import TextArea from 'src/addons/TextArea/TextArea'
-import { sandbox } from 'test/utils'
 import * as common from 'test/specs/commonTests'
 
-// ----------------------------------------
-// Wrapper
-// ----------------------------------------
-// we need to unmount the dropdown after every test to ensure all event listeners are cleaned up
-// wrap the render methods to update a global wrapper that is unmounted after each test
-let attachTo
-let wrapper
-const wrapperMount = (element, opts) => {
-  attachTo = document.createElement('div')
-  document.body.appendChild(attachTo)
-
-  wrapper = mount(element, { ...opts, attachTo })
-  return wrapper
-}
-const wrapperShallow = (...args) => (wrapper = shallow(...args))
-
 describe('TextArea', () => {
-  beforeEach(() => {
-    attachTo = undefined
-    wrapper = undefined
-  })
-
-  afterEach(() => {
-    if (wrapper) {
-      if (wrapper.unmount) wrapper.unmount()
-      if (wrapper.detach) wrapper.detach()
-    }
-    if (attachTo) document.body.removeChild(attachTo)
-  })
-
   common.isConformant(TextArea)
   common.forwardsRef(TextArea, { tagName: 'textarea' })
 
@@ -41,49 +13,61 @@ describe('TextArea', () => {
     it('can be set via a ref', () => {
       const ref = React.createRef()
 
-      wrapperMount(<TextArea ref={ref} />)
+      render(<TextArea ref={ref} />)
       const element = document.querySelector('textarea')
 
       ref.current.focus()
-      document.activeElement.should.equal(element)
+      expect(document.activeElement).toBe(element)
     })
   })
 
   describe('onChange', () => {
     it('is called with (e, data) on change', () => {
-      const onChange = sandbox.spy()
+      const onChange = vi.fn()
       const e = { target: { value: 'name' } }
       const props = { 'data-foo': 'bar', onChange }
 
-      wrapperShallow(<TextArea {...props} />)
-      wrapper.find('textarea').simulate('change', e)
+      const { container } = render(<TextArea {...props} />)
+      fireEvent.change(container.querySelector('textarea'), e)
 
-      onChange.should.have.been.calledOnce()
-      onChange.should.have.been.calledWithMatch(e, { ...props, value: e.target.value })
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ type: 'change' }), {
+        ...props,
+        value: e.target.value,
+      })
+      expect(onChange.mock.calls[0][0].target.value).toBe(e.target.value)
     })
   })
 
   describe('onInput', () => {
     it('is called with (e, data) on input', () => {
-      const onInput = sandbox.spy()
+      const onInput = vi.fn()
       const e = { target: { value: 'name' } }
       const props = { 'data-foo': 'bar', onInput }
 
-      wrapperShallow(<TextArea {...props} />)
-      wrapper.find('textarea').simulate('input', e)
+      const { container } = render(<TextArea {...props} />)
+      fireEvent.input(container.querySelector('textarea'), e)
 
-      onInput.should.have.been.calledOnce()
-      onInput.should.have.been.calledWithMatch(e, { ...props, value: e.target.value })
+      expect(onInput).toHaveBeenCalledTimes(1)
+      expect(onInput).toHaveBeenCalledWith(expect.objectContaining({ type: 'input' }), {
+        ...props,
+        value: e.target.value,
+      })
+      expect(onInput.mock.calls[0][0].target.value).toBe(e.target.value)
     })
   })
 
   describe('rows', () => {
     it('has default value', () => {
-      shallow(<TextArea />, { autoNesting: true }).should.have.prop('rows', 3)
+      const { container } = render(<TextArea />)
+
+      expect(container.querySelector('textarea')).toHaveAttribute('rows', '3')
     })
 
     it('sets prop', () => {
-      shallow(<TextArea rows={1} />, { autoNesting: true }).should.have.prop('rows', 1)
+      const { container } = render(<TextArea rows={1} />)
+
+      expect(container.querySelector('textarea')).toHaveAttribute('rows', '1')
     })
   })
 })

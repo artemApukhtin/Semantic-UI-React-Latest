@@ -1,13 +1,13 @@
+import { fireEvent, render } from '@testing-library/react'
 import _ from 'lodash'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
-import Icon from 'src/elements/Icon/Icon'
 import Label from 'src/elements/Label/Label'
 import LabelDetail from 'src/elements/Label/LabelDetail'
 import LabelGroup from 'src/elements/Label/LabelGroup'
 import * as common from 'test/specs/commonTests'
 import { SUI } from 'src/lib'
-import { sandbox } from 'test/utils'
 
 describe('Label', () => {
   common.isConformant(Label)
@@ -52,97 +52,125 @@ describe('Label', () => {
   common.propValueOnlyToClassName(Label, 'size', SUI.SIZES)
 
   it('is a div by default', () => {
-    shallow(<Label />).should.have.tagName('div')
+    const { container } = render(<Label />)
+
+    expect(container.firstElementChild.tagName).toBe('DIV')
   })
 
   describe('removeIcon', () => {
     it('has no icon without onRemove', () => {
-      shallow(<Label />).should.not.have.descendants('Icon')
+      const { container } = render(<Label />)
+
+      expect(container.querySelector('i.icon')).toBeNull()
     })
 
     it('has delete icon by default', () => {
-      shallow(<Label onRemove={_.noop} />)
-        .find(Icon)
-        .should.have.prop('name', 'delete')
+      const { container } = render(<Label onRemove={_.noop} />)
+
+      expect(container.querySelector('i.icon')).toHaveClass('delete')
     })
 
     it('uses passed removeIcon string', () => {
-      shallow(<Label onRemove={_.noop} removeIcon='foo' />)
-        .find(Icon)
-        .should.have.prop('name', 'foo')
+      const { container } = render(<Label onRemove={_.noop} removeIcon='foo' />)
+      const icon = container.querySelector('i.icon')
+
+      expect(icon).toHaveClass('foo')
+      expect(icon).not.toHaveClass('delete')
     })
 
     it('uses passed removeIcon props', () => {
-      shallow(<Label onRemove={_.noop} removeIcon={{ 'data-foo': true }} />)
-        .find(Icon)
-        .should.have.prop('data-foo', true)
+      const { container } = render(<Label onRemove={_.noop} removeIcon={{ 'data-foo': true }} />)
+
+      expect(container.querySelector('i.icon')).toHaveAttribute('data-foo', 'true')
     })
 
     it('handles events on Label and Icon', () => {
-      const event = { target: null }
-      const iconSpy = sandbox.spy()
-      const labelSpy = sandbox.spy()
+      const iconSpy = vi.fn()
+      const labelSpy = vi.fn()
 
       const iconProps = { 'data-foo': true, onClick: iconSpy }
       const labelProps = { onRemove: labelSpy, removeIcon: iconProps }
 
-      mount(<Label {...labelProps} />)
-        .find(Icon)
-        .simulate('click', event)
+      const { container } = render(<Label {...labelProps} />)
+      const icon = container.querySelector('i.icon')
 
-      iconSpy.should.have.been.calledOnce()
-      labelSpy.should.have.been.calledOnce()
-      labelSpy.should.have.been.calledWithMatch(event, labelProps)
+      fireEvent.click(icon)
+
+      expect(iconSpy).toHaveBeenCalledTimes(1)
+      expect(labelSpy).toHaveBeenCalledTimes(1)
+      expect(labelSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click', target: icon }),
+        expect.objectContaining(labelProps),
+      )
     })
   })
 
   describe('image', () => {
     it('adds an image class when true', () => {
-      shallow(<Label image />).should.have.className('image')
+      const { container } = render(<Label image />)
+
+      expect(container.firstElementChild).toHaveClass('image')
     })
     it('does not add an Image when true', () => {
-      shallow(<Label image />).should.not.have.descendants('Image')
+      const { container } = render(<Label image />)
+
+      expect(container.querySelector('img')).toBeNull()
+      expect(container.firstElementChild).toBeEmptyDOMElement()
     })
   })
 
   describe('onClick', () => {
     it('is called with (e) when clicked', () => {
-      const onClick = sandbox.spy()
-      const event = { target: null }
+      const onClick = vi.fn()
 
-      mount(<Label onClick={onClick} />).simulate('click', event)
+      const { container } = render(<Label onClick={onClick} />)
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch(event)
+      fireEvent.click(container.firstElementChild)
+
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click', target: container.firstElementChild }),
+        expect.anything(),
+      )
     })
   })
 
   describe('pointing', () => {
     it('adds an poiting class when true', () => {
-      shallow(<Label pointing />).should.have.className('pointing')
+      const { container } = render(<Label pointing />)
+
+      expect(container.firstElementChild).toHaveClass('pointing')
     })
 
     it('does not add any poiting option class when true', () => {
       const options = ['above', 'below', 'left', 'right']
-      const wrapper = shallow(<Label pointing />)
+      const { container } = render(<Label pointing />)
 
-      options.map((className) => wrapper.should.not.have.className(className))
+      options.forEach((className) => expect(container.firstElementChild).not.toHaveClass(className))
     })
 
     it('adds `above` as suffix', () => {
-      shallow(<Label pointing='above' />).should.have.className('pointing above')
+      const { container } = render(<Label pointing='above' />)
+
+      expect(container.firstElementChild).toHaveClass('pointing above')
     })
 
     it('adds `below` as suffix', () => {
-      shallow(<Label pointing='below' />).should.have.className('pointing below')
+      const { container } = render(<Label pointing='below' />)
+
+      expect(container.firstElementChild).toHaveClass('pointing below')
     })
 
     it('adds `left` as prefix', () => {
-      shallow(<Label pointing='left' />).should.have.className('left pointing')
+      const { container } = render(<Label pointing='left' />)
+
+      expect(container.firstElementChild).toHaveClass('left pointing')
     })
 
     it('adds `right` as prefix', () => {
-      shallow(<Label pointing='right' />).should.have.className('right pointing')
+      const { container } = render(<Label pointing='right' />)
+
+      expect(container.firstElementChild).toHaveClass('right pointing')
     })
   })
 })

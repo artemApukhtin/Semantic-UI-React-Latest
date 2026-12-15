@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import DropdownDivider from 'src/modules/Dropdown/DropdownDivider'
 import * as common from 'test/specs/commonTests'
 

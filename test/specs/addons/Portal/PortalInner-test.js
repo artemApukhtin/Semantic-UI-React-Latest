@@ -1,10 +1,10 @@
+import { render } from '@testing-library/react'
 import React from 'react'
-import { act } from 'react-dom/test-utils'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import PortalInner from 'src/addons/Portal/PortalInner'
 import { isBrowser } from 'src/lib'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
 
 describe('PortalInner', () => {
   common.isConformant(PortalInner, {
@@ -14,20 +14,24 @@ describe('PortalInner', () => {
   })
 
   describe('children', () => {
-    before(() => {
+    beforeAll(() => {
       isBrowser.override = false
     })
 
-    after(() => {
+    afterAll(() => {
       isBrowser.override = null
     })
 
     it('renders `null` when during Server-Side Rendering', () => {
-      mount(
+      const { container } = render(
         <PortalInner>
           <p />
         </PortalInner>,
-      ).should.be.blank()
+      )
+
+      expect(container).toBeEmptyDOMElement()
+      expect(document.body.children).toHaveLength(1)
+      expect(document.body.firstElementChild).toBe(container)
     })
   })
 
@@ -36,16 +40,16 @@ describe('PortalInner', () => {
       const portalRef = React.createRef()
       const elementRef = React.createRef()
 
-      const wrapper = mount(
+      render(
         <PortalInner ref={portalRef}>
           <p ref={elementRef} />
         </PortalInner>,
       )
-      const domNode = wrapper.getDOMNode()
+      const domNode = document.body.querySelector('body > p')
 
-      expect(elementRef.current).to.equal(domNode)
-      expect(portalRef.current).to.equal(domNode)
-      expect(domNode.tagName).to.equal('P')
+      expect(elementRef.current).toBe(domNode)
+      expect(portalRef.current).toBe(domNode)
+      expect(domNode.tagName).toBe('P')
     })
 
     it('returns ref a elements that uses ref forwarding', () => {
@@ -56,16 +60,16 @@ describe('PortalInner', () => {
       const portalRef = React.createRef()
       const elementRef = React.createRef()
 
-      const wrapper = mount(
+      render(
         <PortalInner ref={portalRef}>
           <CustomComponent ref={elementRef} />
         </PortalInner>,
       )
-      const domNode = wrapper.getDOMNode()
+      const domNode = document.body.querySelector('body > p')
 
-      expect(elementRef.current).to.equal(domNode)
-      expect(portalRef.current).to.equal(domNode)
-      expect(domNode.tagName).to.equal('P')
+      expect(elementRef.current).toBe(domNode)
+      expect(portalRef.current).toBe(domNode)
+      expect(domNode.tagName).toBe('P')
     })
 
     it('returns ref to a create element in other cases', () => {
@@ -74,45 +78,44 @@ describe('PortalInner', () => {
       }
 
       const portalRef = React.createRef()
-      const wrapper = mount(
+      render(
         <PortalInner ref={portalRef}>
           <CustomComponent />
         </PortalInner>,
       )
-      const domNode = wrapper.getDOMNode()
+      const domNode = document.body.querySelector('body > [data-suir-portal]')
 
-      expect(portalRef.current).to.equal(domNode)
-      expect(domNode.tagName).to.equal('DIV')
-      expect(domNode.dataset.suirPortal).to.equal('true')
+      expect(portalRef.current).toBe(domNode)
+      expect(domNode.tagName).toBe('DIV')
+      expect(domNode.dataset.suirPortal).toBe('true')
+      expect(domNode.firstElementChild.tagName).toBe('P')
     })
   })
 
   describe('onMount', () => {
     it('called when mounting', () => {
-      const onMount = sandbox.spy()
-      mount(
+      const onMount = vi.fn()
+      render(
         <PortalInner onMount={onMount}>
           <p />
         </PortalInner>,
       )
 
-      onMount.should.have.been.calledOnce()
+      expect(onMount).toHaveBeenCalledTimes(1)
     })
   })
 
   describe('onUnmount', () => {
     it('is called only once when unmounting', () => {
-      const onUnmount = sandbox.spy()
-      const wrapper = mount(
+      const onUnmount = vi.fn()
+      const { unmount } = render(
         <PortalInner onUnmount={onUnmount}>
           <p />
         </PortalInner>,
       )
 
-      act(() => {
-        wrapper.unmount()
-      })
-      onUnmount.should.have.been.calledOnce()
+      unmount()
+      expect(onUnmount).toHaveBeenCalledTimes(1)
     })
   })
 })

@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import Divider from 'src/elements/Divider/Divider'
 import * as common from 'test/specs/commonTests'
@@ -18,10 +20,14 @@ describe('Divider', () => {
   common.propKeyOnlyToClassName(Divider, 'clearing')
 
   it('renders a <div /> element', () => {
-    shallow(<Divider />).should.have.tagName('div')
+    const { container } = render(<Divider />)
+
+    expect(container.firstElementChild.tagName).toBe('DIV')
   })
 
   it('adds the "divider" class', () => {
-    shallow(<Divider />).should.have.className('divider')
+    const { container } = render(<Divider />)
+
+    expect(container.firstElementChild).toHaveClass('divider')
   })
 })

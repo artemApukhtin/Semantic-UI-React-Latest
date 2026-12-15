@@ -1,12 +1,24 @@
+import { render, waitFor } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
-import Transition from 'src/modules/Transition/Transition'
 import TransitionGroup from 'src/modules/Transition/TransitionGroup'
+import {
+  TRANSITION_STATUS_ENTERED,
+  TRANSITION_STATUS_ENTERING,
+  TRANSITION_STATUS_EXITING,
+} from 'src/modules/Transition/utils/computeStatuses'
 import * as common from 'test/specs/commonTests'
 
-let wrapper
+// Heads up!
+// Transition clones its child and adds "transition" classes & "data-test-status" attribute to it,
+// so these are used to assert that a child is wrapped with Transition.
+const expectWrappedInTransition = (node, status = TRANSITION_STATUS_ENTERED) => {
+  expect(node).toHaveClass('transition')
+  expect(node).toHaveAttribute('data-test-status', status)
+}
 
-const wrapperMount = (...args) => (wrapper = mount(...args))
+const getChildren = (container) => Array.from(container.children)
 
 describe('TransitionGroup', () => {
   common.isConformant(TransitionGroup, {
@@ -15,104 +27,126 @@ describe('TransitionGroup', () => {
   })
   common.forwardsRef(TransitionGroup, { requiredProps: { as: 'div' } })
 
-  beforeEach(() => {
-    wrapper = undefined
-  })
-
-  afterEach(() => {
-    if (wrapper && wrapper.unmount) wrapper.unmount()
-  })
-
   describe('children', () => {
     it('wraps all children to Transition', () => {
-      wrapperMount(
+      const { container } = render(
         <TransitionGroup>
           <div />
           <div />
           <div />
         </TransitionGroup>,
       )
+      const children = getChildren(container)
 
-      wrapper.children().everyWhere((item) => item.type().should.equal(Transition))
+      expect(children).toHaveLength(3)
+      children.forEach((child) => expectWrappedInTransition(child))
     })
 
     it('passes props to children', () => {
-      wrapperMount(
+      const { container, rerender } = render(
         <TransitionGroup animation='scale' directional duration={1500}>
-          <div />
-          <div />
-          <div />
+          <div key='first' />
+          <div key='second' />
+          <div key='third' />
         </TransitionGroup>,
       )
 
-      wrapper.children().everyWhere((item) => {
-        item.should.have.prop('animation', 'scale')
-        item.should.have.prop('directional', true)
-        item.should.have.prop('duration', 1500)
-        item.type().should.equal(Transition)
+      getChildren(container).forEach((child) => {
+        expectWrappedInTransition(child)
+        // "animation" & "directional"
+        expect(child).toHaveClass('scale', 'visible', 'transition')
       })
+
+      // "duration" is applied to styles only during an animation
+      rerender(
+        <TransitionGroup animation='scale' directional duration={1500}>
+          <div key='first' />
+          <div key='second' />
+        </TransitionGroup>,
+      )
+      const children = getChildren(container)
+
+      expect(children).toHaveLength(3)
+      expectWrappedInTransition(children[2], TRANSITION_STATUS_EXITING)
+      expect(children[2]).toHaveClass('scale', 'animating', 'out', 'transition')
+      expect(children[2]).toHaveStyle({ animationDuration: '1500ms' })
     })
 
     it('wraps new child to Transition and sets transitionOnMount to true', () => {
-      wrapperMount(
+      const { container, rerender } = render(
         <TransitionGroup>
-          <div key='first' />
+          <div key='first' data-testid='first' />
         </TransitionGroup>,
       )
-      wrapper.setProps({ children: [<div key='first' />, <div key='second' />] })
+      rerender(
+        <TransitionGroup>
+          {[<div key='first' data-testid='first' />, <div key='second' data-testid='second' />]}
+        </TransitionGroup>,
+      )
 
-      const secondChild = wrapper.childAt(1)
-      secondChild.key().should.equal('.$second')
-      secondChild.type().should.equal(Transition)
-      secondChild.should.have.prop('transitionOnMount', true)
+      const secondChild = getChildren(container)[1]
+
+      expect(secondChild).toHaveAttribute('data-testid', 'second')
+      // transitionOnMount: the new child starts its "enter" animation
+      expectWrappedInTransition(secondChild, TRANSITION_STATUS_ENTERING)
+      expect(secondChild).toHaveClass('animating', 'in', 'visible')
     })
 
     it('skips invalid children', () => {
-      wrapperMount(
+      const { container, rerender } = render(
         <TransitionGroup>
-          <div key='first' />
+          <div key='first' data-testid='first' />
         </TransitionGroup>,
       )
-      wrapper.setProps({ children: [<div key='first' />, '', <div key='second' />] })
+      rerender(
+        <TransitionGroup>
+          {[<div key='first' data-testid='first' />, '', <div key='second' data-testid='second' />]}
+        </TransitionGroup>,
+      )
 
-      wrapper.children().should.have.length(2)
-      wrapper.childAt(0).key().should.equal('.$first')
-      wrapper.childAt(1).key().should.equal('.$second')
+      expect(container.childNodes).toHaveLength(2)
+      expect(container.childNodes[0]).toHaveAttribute('data-testid', 'first')
+      expect(container.childNodes[1]).toHaveAttribute('data-testid', 'second')
     })
 
     it('sets visible to false when child was removed', () => {
-      wrapperMount(
+      const { container, rerender } = render(
         <TransitionGroup>
-          <div key='first' />
-          <div key='second' />
+          <div key='first' data-testid='first' />
+          <div key='second' data-testid='second' />
         </TransitionGroup>,
       )
-      wrapper.setProps({ children: [<div key='first' />] })
+      rerender(<TransitionGroup>{[<div key='first' data-testid='first' />]}</TransitionGroup>)
+      const children = getChildren(container)
 
-      wrapper.children().should.have.length(2)
-      wrapper.childAt(0).type().should.equal(Transition)
-      wrapper.childAt(0).should.have.prop('visible', true)
-      wrapper.childAt(1).type().should.equal(Transition)
-      wrapper.childAt(1).should.have.prop('visible', false)
+      expect(children).toHaveLength(2)
+
+      expect(children[0]).toHaveAttribute('data-testid', 'first')
+      expectWrappedInTransition(children[0], TRANSITION_STATUS_ENTERED)
+      expect(children[0]).toHaveClass('visible')
+      expect(children[0]).not.toHaveClass('animating')
+
+      // visible={false}: the removed child starts its "exit" animation
+      expect(children[1]).toHaveAttribute('data-testid', 'second')
+      expectWrappedInTransition(children[1], TRANSITION_STATUS_EXITING)
+      expect(children[1]).toHaveClass('animating', 'out')
     })
 
-    it('removes child after transition', (done) => {
-      wrapperMount(
+    it('removes child after transition', async () => {
+      const { container, rerender } = render(
         <TransitionGroup duration={0}>
-          <div key='first' />
-          <div key='second' />
+          <div key='first' data-testid='first' />
+          <div key='second' data-testid='second' />
         </TransitionGroup>,
       )
-      wrapper.setProps({ children: [<div key='first' />] })
+      rerender(
+        <TransitionGroup duration={0}>{[<div key='first' data-testid='first' />]}</TransitionGroup>,
+      )
 
-      setTimeout(() => {
-        wrapper.update()
-
-        wrapper.children().should.have.length(1)
-        wrapper.childAt(0).key().should.equal('.$first')
-
-        done()
-      }, 0)
+      await waitFor(() => {
+        expect(container.children).toHaveLength(1)
+      })
+      expect(container.firstElementChild).toHaveAttribute('data-testid', 'first')
     })
   })
 })

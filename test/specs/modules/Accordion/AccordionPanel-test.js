@@ -1,10 +1,11 @@
+import { fireEvent, render } from '@testing-library/react'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import AccordionContent from 'src/modules/Accordion/AccordionContent'
 import AccordionPanel from 'src/modules/Accordion/AccordionPanel'
 import AccordionTitle from 'src/modules/Accordion/AccordionTitle'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
 
 describe('AccordionPanel', () => {
   common.isConformant(AccordionPanel, { rendersChildren: false, forwardsRef: false })
@@ -28,44 +29,57 @@ describe('AccordionPanel', () => {
 
   describe('active', () => {
     it('should passed to children', () => {
-      const wrapper = shallow(<AccordionPanel active content='Content' title='Title' />)
+      const { container } = render(<AccordionPanel active content='Content' title='Title' />)
 
-      wrapper.childAt(0).should.have.prop('active', true)
-      wrapper.childAt(1).should.have.prop('active', true)
+      expect(container.children[0]).toHaveClass('title', 'active')
+      expect(container.children[1]).toHaveClass('content', 'active')
     })
   })
 
   describe('index', () => {
     it('should passed to title', () => {
-      const wrapper = shallow(<AccordionPanel content='Content' index={5} title='Title' />)
+      const onTitleClick = vi.fn()
+      const { container } = render(
+        <AccordionPanel content='Content' index={5} onTitleClick={onTitleClick} title='Title' />,
+      )
 
-      wrapper.childAt(0).should.have.prop('index', 5)
-      wrapper.childAt(1).should.have.not.prop('index')
+      fireEvent.click(container.querySelector('.title'))
+      expect(onTitleClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining({ index: 5 }),
+      )
+
+      // "index" is not passed to content, so it must not leak to the DOM as an attribute either
+      expect(container.children[0]).not.toHaveAttribute('index')
+      expect(container.children[1]).not.toHaveAttribute('index')
     })
   })
 
   describe('onTitleClick', () => {
     it('is called with (e, titleProps) when clicked', () => {
-      const event = { target: null }
-      const onClick = sandbox.spy()
-      const onTitleClick = sandbox.spy()
+      const onClick = vi.fn()
+      const onTitleClick = vi.fn()
 
-      mount(
+      const { container } = render(
         <AccordionPanel
           content='Content'
           onTitleClick={onTitleClick}
           title={{ content: 'Title', onClick }}
         />,
       )
-        .find(AccordionTitle)
-        .at(0)
-        .simulate('click', event)
+      fireEvent.click(container.querySelector('.title'))
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch(event, { content: 'Title' })
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining({ content: 'Title' }),
+      )
 
-      onTitleClick.should.have.been.calledOnce()
-      onTitleClick.should.have.been.calledWithMatch(event, { content: 'Title' })
+      expect(onTitleClick).toHaveBeenCalledTimes(1)
+      expect(onTitleClick).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'click' }),
+        expect.objectContaining({ content: 'Title' }),
+      )
     })
   })
 })

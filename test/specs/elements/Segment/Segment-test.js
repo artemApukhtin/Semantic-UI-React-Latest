@@ -1,4 +1,5 @@
 import _ from 'lodash'
+import { describe } from 'vitest'
 
 import Segment from 'src/elements/Segment/Segment'
 import SegmentGroup from 'src/elements/Segment/SegmentGroup'

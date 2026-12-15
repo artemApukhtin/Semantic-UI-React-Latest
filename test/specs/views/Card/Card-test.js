@@ -1,5 +1,7 @@
+import { fireEvent, render } from '@testing-library/react'
 import faker from 'faker'
 import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
 
 import { SUI } from 'src/lib'
 import Card from 'src/views/Card/Card'
@@ -9,7 +11,6 @@ import CardGroup from 'src/views/Card/CardGroup'
 import CardHeader from 'src/views/Card/CardHeader'
 import CardMeta from 'src/views/Card/CardMeta'
 import * as common from 'test/specs/commonTests'
-import { sandbox } from 'test/utils'
 
 describe('Card', () => {
   common.isConformant(Card)
@@ -30,41 +31,50 @@ describe('Card', () => {
   common.propValueOnlyToClassName(Card, 'color', SUI.COLORS)
 
   it('renders a <div> by default', () => {
-    shallow(<Card />).should.have.tagName('div')
+    const { container } = render(<Card />)
+
+    expect(container.firstElementChild.tagName).toBe('DIV')
   })
 
   describe('href', () => {
     it('renders an <a> with an href attr', () => {
       const url = faker.internet.url()
-      const wrapper = shallow(<Card href={url} />)
+      const { container } = render(<Card href={url} />)
 
-      wrapper.should.have.tagName('a')
-      wrapper.should.have.attr('href', url)
+      expect(container.firstElementChild.tagName).toBe('A')
+      expect(container.firstElementChild).toHaveAttribute('href', url)
     })
   })
 
   describe('onClick', () => {
     it('renders <a> instead of <div>', () => {
-      const handleClick = sandbox.spy()
-      const wrapper = shallow(<Card onClick={handleClick} />)
+      const handleClick = vi.fn()
+      const { container } = render(<Card onClick={handleClick} />)
 
-      wrapper.should.have.tagName('a')
+      expect(container.firstElementChild.tagName).toBe('A')
     })
 
     it('is called with (e, data) when clicked', () => {
-      const onClick = sandbox.spy()
-      mount(<Card onClick={onClick} />).simulate('click')
+      const onClick = vi.fn()
+      const { container } = render(<Card onClick={onClick} />)
 
-      onClick.should.have.been.calledOnce()
-      onClick.should.have.been.calledWithMatch({ type: 'click' }, { onClick })
+      fireEvent.click(container.firstElementChild)
+
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(onClick).toHaveBeenCalledWith(expect.objectContaining({ type: 'click' }), {
+        onClick,
+      })
     })
   })
 
   describe('extra', () => {
     it('renders a CardContent', () => {
-      const wrapper = shallow(<Card extra={faker.hacker.phrase()} />)
+      const extra = faker.hacker.phrase()
+      const { container } = render(<Card extra={extra} />)
+      const content = container.querySelector('.card > .extra.content')
 
-      wrapper.should.have.descendants('CardContent')
+      expect(content).toBeInTheDocument()
+      expect(content).toHaveTextContent(extra)
     })
   })
 })

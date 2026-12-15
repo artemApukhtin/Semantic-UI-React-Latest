@@ -1,3 +1,5 @@
+import { describe } from 'vitest'
+
 import SearchResults from 'src/modules/Search/SearchResults'
 import * as common from 'test/specs/commonTests'
 

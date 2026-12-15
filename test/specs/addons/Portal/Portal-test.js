@@ -1,15 +1,14 @@
+import { act, fireEvent, render } from '@testing-library/react'
 import _ from 'lodash'
 import PropTypes from 'prop-types'
 import React from 'react'
-import { act } from 'react-dom/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as common from 'test/specs/commonTests'
-import { domEvent, sandbox } from 'test/utils'
+import { domEvent } from 'test/utils'
 import Portal from 'src/addons/Portal/Portal'
 import PortalInner from 'src/addons/Portal/PortalInner'
 import wait from 'test/utils/wait'
-
-let wrapper
 
 const createHandlingComponent = (eventName) =>
   class HandlingComponent extends React.Component {
@@ -22,227 +21,267 @@ const createHandlingComponent = (eventName) =>
     }
   }
 
-const wrapperMount = (node, opts) => {
-  wrapper = mount(node, opts)
-  return wrapper
-}
+// Portal renders its content (PortalInner) directly into document.body, next to RTL's container
+const isPortalOpen = (container) => _.some(document.body.children, (node) => node !== container)
 
 describe('Portal', () => {
   afterEach(() => {
-    if (wrapper && wrapper.unmount) {
-      try {
-        wrapper.unmount()
-        // eslint-disable-next-line no-empty
-      } catch (e) {}
-    }
+    vi.restoreAllMocks()
   })
 
   common.hasSubcomponents(Portal, [PortalInner])
   common.hasValidTypings(Portal, { forwardsRef: false })
 
   it('propTypes.children should be required', () => {
-    Portal.propTypes.children.should.equal(PropTypes.node.isRequired)
+    expect(Portal.propTypes.children).toBe(PropTypes.node.isRequired)
   })
 
-  it('does not call this.setState() if portal is unmounted', () => {
-    wrapperMount(
+  it('does not call this.setState() if portal is unmounted', async () => {
+    // Portal is a function component: a state update after unmount is reported by React via
+    // console.error
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { container, unmount } = render(
       <Portal open>
         <p />
       </Portal>,
     )
+    expect(isPortalOpen(container)).toBe(true)
 
-    const setState = sandbox.spy(wrapper, 'setState')
-    wrapper.unmount()
-    setState.should.not.have.been.called()
+    unmount()
+    await wait(0)
+
+    expect(isPortalOpen(container)).toBe(false)
+    expect(consoleError).not.toHaveBeenCalled()
   })
 
   describe('open', () => {
     it('opens the portal when toggled from false to true', () => {
-      wrapperMount(
+      const { container, rerender } = render(
         <Portal open={false}>
           <p />
         </Portal>,
       )
-      wrapper.should.not.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(false)
 
-      // Enzyme docs say it merges previous props but without children, react complains
-      wrapper.setProps({ open: true, children: <p /> })
-      wrapper.should.have.descendants(PortalInner)
-    })
-
-    it('closes the portal when toggled from true to false ', () => {
-      wrapperMount(
+      rerender(
         <Portal open>
           <p />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
+    })
 
-      wrapper.setProps({ open: false, children: <p /> })
-      wrapper.should.not.have.descendants(PortalInner)
+    it('closes the portal when toggled from true to false ', () => {
+      const { container, rerender } = render(
+        <Portal open>
+          <p />
+        </Portal>,
+      )
+      expect(isPortalOpen(container)).toBe(true)
+
+      rerender(
+        <Portal open={false}>
+          <p />
+        </Portal>,
+      )
+      expect(isPortalOpen(container)).toBe(false)
     })
   })
 
   describe('onMount', () => {
     it('called when portal opens', () => {
-      const props = { open: false, onMount: sandbox.spy() }
-      wrapperMount(
+      const props = { open: false, onMount: vi.fn() }
+      const { rerender } = render(
         <Portal {...props}>
           <p />
         </Portal>,
       )
 
-      wrapper.setProps({ open: true, children: <p /> })
-      props.onMount.should.have.been.calledOnce()
+      rerender(
+        <Portal {...props} open>
+          <p />
+        </Portal>,
+      )
+      expect(props.onMount).toHaveBeenCalledTimes(1)
     })
 
     it('is not called when portal receives props', () => {
-      const props = { open: false, onMount: sandbox.spy() }
-      wrapperMount(
+      const props = { open: false, onMount: vi.fn() }
+      const { rerender } = render(
         <Portal {...props}>
           <p />
         </Portal>,
       )
 
-      wrapper.setProps({ open: true, children: <p />, className: 'old' })
-      props.onMount.should.have.been.calledOnce()
+      rerender(
+        <Portal {...props} open className='old'>
+          <p />
+        </Portal>,
+      )
+      expect(props.onMount).toHaveBeenCalledTimes(1)
 
-      wrapper.setProps({ open: true, children: <p />, className: 'new' })
-      props.onMount.should.have.been.calledOnce()
+      rerender(
+        <Portal {...props} open className='new'>
+          <p />
+        </Portal>,
+      )
+      expect(props.onMount).toHaveBeenCalledTimes(1)
     })
   })
 
   describe('onUnmount', () => {
     it('is called when portal closes', () => {
-      const props = { open: true, onUnmount: sandbox.spy() }
-      wrapperMount(
+      const props = { open: true, onUnmount: vi.fn() }
+      const { rerender } = render(
         <Portal {...props}>
           <p />
         </Portal>,
       )
 
-      wrapper.setProps({ open: false, children: <p /> })
-      props.onUnmount.should.have.been.calledOnce()
+      rerender(
+        <Portal {...props} open={false}>
+          <p />
+        </Portal>,
+      )
+      expect(props.onUnmount).toHaveBeenCalledTimes(1)
     })
 
     it('is not called when portal receives props', () => {
-      const props = { open: true, onUnmount: sandbox.spy() }
-      wrapperMount(
+      const props = { open: true, onUnmount: vi.fn() }
+      const { rerender } = render(
         <Portal {...props}>
           <p />
         </Portal>,
       )
 
-      wrapper.setProps({ open: false, children: <p />, className: 'old' })
-      props.onUnmount.should.have.been.calledOnce()
+      rerender(
+        <Portal {...props} open={false} className='old'>
+          <p />
+        </Portal>,
+      )
+      expect(props.onUnmount).toHaveBeenCalledTimes(1)
 
-      wrapper.setProps({ open: false, children: <p />, className: 'new' })
-      props.onUnmount.should.have.been.calledOnce()
+      rerender(
+        <Portal {...props} open={false} className='new'>
+          <p />
+        </Portal>,
+      )
+      expect(props.onUnmount).toHaveBeenCalledTimes(1)
     })
 
     it('is called only once when portal closes and then is unmounted', () => {
-      const onUnmount = sandbox.spy()
-      wrapperMount(
+      const onUnmount = vi.fn()
+      const { rerender, unmount } = render(
         <Portal onUnmount={onUnmount} open>
           <p />
         </Portal>,
       )
 
-      wrapper.setProps({ open: false, children: <p /> })
-      act(() => {
-        wrapper.unmount()
-      })
-      onUnmount.should.have.been.calledOnce()
+      rerender(
+        <Portal onUnmount={onUnmount} open={false}>
+          <p />
+        </Portal>,
+      )
+      unmount()
+      expect(onUnmount).toHaveBeenCalledTimes(1)
     })
 
     it('is called only once when directly unmounting', () => {
-      const onUnmount = sandbox.spy()
-      wrapperMount(
+      const onUnmount = vi.fn()
+      const { unmount } = render(
         <Portal onUnmount={onUnmount} open>
           <p />
         </Portal>,
       )
 
-      act(() => {
-        wrapper.unmount()
-      })
-      onUnmount.should.have.been.calledOnce()
+      unmount()
+      expect(onUnmount).toHaveBeenCalledTimes(1)
     })
   })
 
   describe('onOpen', () => {
     it('is called on trigger click', () => {
-      const onOpen = sandbox.spy()
-      wrapperMount(
+      const onOpen = vi.fn()
+      const { container } = render(
         <Portal onOpen={onOpen} trigger={<div id='trigger' />}>
           <p />
         </Portal>,
       )
 
-      wrapper.find('#trigger').simulate('click')
-      onOpen.should.have.been.calledOnce()
-      onOpen.should.have.been.calledWithMatch({}, { open: true })
+      fireEvent.click(container.querySelector('#trigger'))
+      expect(onOpen).toHaveBeenCalledTimes(1)
+      expect(onOpen).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ open: true }),
+      )
     })
   })
 
   describe('onClose', () => {
     it('is called on body click', () => {
-      const onClose = sandbox.spy()
-      wrapperMount(
+      const onClose = vi.fn()
+      render(
         <Portal defaultOpen onClose={onClose} trigger={<div />}>
           <p />
         </Portal>,
       )
 
       domEvent.click(document.body)
-      onClose.should.have.been.called()
-      onClose.should.have.been.calledWithMatch({}, { open: false })
+      expect(onClose).toHaveBeenCalled()
+      expect(onClose).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ open: false }),
+      )
     })
   })
 
   describe('trigger', () => {
     it('renders null when not set', () => {
-      wrapperMount(
+      const { container } = render(
         <Portal>
           <p />
         </Portal>,
       )
 
-      expect(wrapper.html()).to.equal(null)
+      expect(container).toBeEmptyDOMElement()
+      expect(isPortalOpen(container)).toBe(false)
     })
 
     it('renders the trigger when set', () => {
       const text = 'open by click on me'
       const trigger = <button>{text}</button>
-      wrapperMount(
+      const { container } = render(
         <Portal trigger={trigger}>
           <p />
         </Portal>,
       )
 
-      wrapper.text().should.equal(text)
+      expect(container.textContent).toBe(text)
     })
 
     _.forEach(['onBlur', 'onClick', 'onFocus', 'onMouseLeave', 'onMouseEnter'], (handlerName) => {
       it(`handles ${handlerName} on trigger and passes all arguments`, () => {
-        const event = { target: null }
-        const handler = sandbox.spy()
+        const eventName = handlerName.substring(2)
+        const handler = vi.fn()
         const Trigger = createHandlingComponent(handlerName)
         const trigger = <Trigger color='blue' handler={handler} />
 
-        wrapperMount(
+        const { container } = render(
           <Portal trigger={trigger}>
             <p />
           </Portal>,
         )
-          .find('button')
-          .simulate(_.toLower(handlerName.substring(2)), event)
+        const button = container.querySelector('button')
+        fireEvent[_.camelCase(eventName)](button)
 
-        handler.should.have.been.calledOnce()
-        handler.should.have.been.calledWithMatch(event, {
-          handler,
-          color: 'blue',
-        })
+        expect(handler).toHaveBeenCalledTimes(1)
+        expect(handler).toHaveBeenCalledWith(
+          expect.objectContaining({ type: _.toLower(eventName), target: button }),
+          expect.objectContaining({
+            handler,
+            color: 'blue',
+          }),
+        )
       })
     })
   })
@@ -252,137 +291,148 @@ describe('Portal', () => {
       const elementRef = React.createRef()
       const triggerRef = React.createRef()
 
-      wrapperMount(
+      const { container } = render(
         <Portal trigger={<div id='trigger' ref={elementRef} />} triggerRef={triggerRef}>
           <p />
         </Portal>,
       )
-      const element = wrapper.getDOMNode()
+      const element = container.firstElementChild
 
-      expect(element.tagName).to.equal('DIV')
+      expect(element.tagName).toBe('DIV')
 
-      expect(elementRef.current).to.equal(element)
-      expect(triggerRef.current).to.equal(element)
+      expect(elementRef.current).toBe(element)
+      expect(triggerRef.current).toBe(element)
     })
   })
 
   describe('mountNode', () => {
     it('passed to PortalInner', () => {
       const mountNode = document.createElement('div')
-      wrapperMount(
+      const { container } = render(
         <Portal mountNode={mountNode} open>
-          <p />
+          <p id='inner' />
         </Portal>,
       )
 
-      wrapper.find(PortalInner).should.have.prop('mountNode', mountNode)
+      expect(mountNode.firstElementChild).toBe(mountNode.querySelector('#inner'))
+      expect(mountNode.firstElementChild.tagName).toBe('P')
+      expect(isPortalOpen(container)).toBe(false)
     })
   })
 
   describe('openOnTriggerClick', () => {
     it('defaults to true', () => {
-      const onTriggerClick = sandbox.spy()
+      const onTriggerClick = vi.fn()
       const trigger = <button onClick={onTriggerClick}>button</button>
 
-      wrapperMount(
+      const { container } = render(
         <Portal trigger={trigger}>
           <p />
         </Portal>,
       )
-      wrapper.should.not.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(false)
 
-      wrapper.find('button').simulate('click')
-      wrapper.should.have.descendants(PortalInner)
-      onTriggerClick.should.have.been.calledOnce()
+      fireEvent.click(container.querySelector('button'))
+      expect(isPortalOpen(container)).toBe(true)
+      expect(onTriggerClick).toHaveBeenCalledTimes(1)
     })
 
     it('does not open the portal on trigger click when false', () => {
-      const spy = sandbox.spy()
+      const spy = vi.fn()
       const trigger = <button onClick={spy}>button</button>
 
-      wrapperMount(
+      const { container } = render(
         <Portal trigger={trigger} openOnTriggerClick={false}>
           <p />
         </Portal>,
       )
-      wrapper.should.not.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(false)
 
-      wrapper.find('button').simulate('click')
-      wrapper.should.not.have.descendants(PortalInner)
-      spy.should.have.been.calledOnce()
+      fireEvent.click(container.querySelector('button'))
+      expect(isPortalOpen(container)).toBe(false)
+      expect(spy).toHaveBeenCalledTimes(1)
     })
 
     it('opens the portal on trigger click when true', () => {
-      const spy = sandbox.spy()
+      const spy = vi.fn()
       const trigger = <button onClick={spy}>button</button>
 
-      wrapperMount(
+      const { container } = render(
         <Portal trigger={trigger} openOnTriggerClick>
           <p />
         </Portal>,
       )
-      wrapper.should.not.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(false)
 
-      wrapper.find('button').simulate('click')
-      wrapper.should.have.descendants(PortalInner)
-      spy.should.have.been.calledOnce()
+      fireEvent.click(container.querySelector('button'))
+      expect(isPortalOpen(container)).toBe(true)
+      expect(spy).toHaveBeenCalledTimes(1)
     })
   })
 
   describe('closeOnTriggerClick', () => {
     it('does not close the portal on click', () => {
-      wrapperMount(
+      const { container } = render(
         <Portal trigger={<button />} defaultOpen>
           <p />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
-      wrapper.find('button').simulate('click')
-      wrapper.should.have.descendants(PortalInner)
+      fireEvent.click(container.querySelector('button'))
+      expect(isPortalOpen(container)).toBe(true)
     })
 
     it('closes the portal on click when set', () => {
-      wrapperMount(
+      const { container } = render(
         <Portal trigger={<button />} defaultOpen closeOnTriggerClick>
           <p />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
-      wrapper.find('button').simulate('click')
-      wrapper.should.not.have.descendants(PortalInner)
+      fireEvent.click(container.querySelector('button'))
+      expect(isPortalOpen(container)).toBe(false)
     })
   })
 
   describe('openOnTriggerMouseEnter', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
     it('does not open the portal on mouseenter when not set', () => {
-      wrapperMount(
+      const { container } = render(
         <Portal trigger={<button />}>
           <p />
         </Portal>,
       )
-      wrapper.should.not.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(false)
 
-      wrapper.find('button').simulate('mouseenter')
-      wrapper.should.not.have.descendants(PortalInner)
+      fireEvent.mouseEnter(container.querySelector('button'))
+      act(() => {
+        vi.advanceTimersByTime(1)
+      })
+      expect(isPortalOpen(container)).toBe(false)
     })
 
-    it('opens the portal on mouseenter when set', (done) => {
-      wrapperMount(
+    it('opens the portal on mouseenter when set', () => {
+      const { container } = render(
         <Portal trigger={<button />} openOnTriggerMouseEnter mouseEnterDelay={0}>
           <p />
         </Portal>,
       )
-      wrapper.should.not.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(false)
 
-      wrapper.find('button').simulate('mouseenter')
-      setTimeout(() => {
-        wrapper.update()
-        wrapper.should.have.descendants(PortalInner)
-
-        done()
-      }, 1)
+      fireEvent.mouseEnter(container.querySelector('button'))
+      act(() => {
+        vi.advanceTimersByTime(1)
+      })
+      expect(isPortalOpen(container)).toBe(true)
     })
 
     /**
@@ -392,65 +442,72 @@ describe('Portal', () => {
      *       ^: expected DELAY
      *          ^: final validation
      */
-    it('does not open the portal when leave before delay', async () => {
+    it('does not open the portal when leave before delay', () => {
       const DELAY = 20
       const BEFORE_DELAY = 10
 
-      wrapperMount(
+      const { container } = render(
         <Portal trigger={<button />} openOnTriggerMouseEnter mouseEnterDelay={DELAY}>
           <p />
         </Portal>,
       )
+      const button = container.querySelector('button')
 
-      wrapper.should.not.have.descendants(PortalInner)
-      wrapper.find('button').simulate('mouseenter')
+      expect(isPortalOpen(container)).toBe(false)
+      fireEvent.mouseEnter(button)
 
-      await wait(BEFORE_DELAY)
+      act(() => {
+        vi.advanceTimersByTime(BEFORE_DELAY)
+      })
 
-      wrapper.update()
-      wrapper.should.not.have.descendants(PortalInner)
-      wrapper.find('button').simulate('mouseleave')
+      expect(isPortalOpen(container)).toBe(false)
+      fireEvent.mouseLeave(button)
 
-      await wait(DELAY)
+      act(() => {
+        vi.advanceTimersByTime(DELAY)
+      })
 
-      wrapper.update()
-      wrapper.should.not.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(false)
     })
   })
 
   describe('closeOnTriggerMouseLeave', () => {
-    it('does not close the portal on mouseleave when not set', (done) => {
-      wrapperMount(
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('does not close the portal on mouseleave when not set', () => {
+      const { container } = render(
         <Portal trigger={<button />} defaultOpen mouseLeaveDelay={0}>
           <p />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
-      wrapper.find('button').simulate('mouseleave')
-      setTimeout(() => {
-        wrapper.update()
-        wrapper.should.have.descendants(PortalInner)
-
-        done()
-      }, 1)
+      fireEvent.mouseLeave(container.querySelector('button'))
+      act(() => {
+        vi.advanceTimersByTime(1)
+      })
+      expect(isPortalOpen(container)).toBe(true)
     })
 
-    it('closes the portal on mouseleave when set', (done) => {
-      wrapperMount(
+    it('closes the portal on mouseleave when set', () => {
+      const { container } = render(
         <Portal trigger={<button />} defaultOpen closeOnTriggerMouseLeave mouseLeaveDelay={0}>
           <p />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
-      wrapper.find('button').simulate('mouseleave')
-      setTimeout(() => {
-        wrapper.update()
-        wrapper.should.not.have.descendants(PortalInner)
-
-        done()
-      }, 1)
+      fireEvent.mouseLeave(container.querySelector('button'))
+      act(() => {
+        vi.advanceTimersByTime(1)
+      })
+      expect(isPortalOpen(container)).toBe(false)
     })
 
     /**
@@ -461,11 +518,11 @@ describe('Portal', () => {
      *          ^: expected DELAY
      *             ^: final validation
      */
-    it('does not close the portal when reenter before delay', async () => {
+    it('does not close the portal when reenter before delay', () => {
       const DELAY = 20
       const BEFORE_DELAY = 10
 
-      wrapperMount(
+      const { container } = render(
         <Portal
           trigger={<button />}
           openOnTriggerMouseEnter
@@ -475,113 +532,126 @@ describe('Portal', () => {
           <p />
         </Portal>,
       )
+      const button = container.querySelector('button')
 
-      wrapper.should.not.have.descendants(PortalInner)
-      wrapper.find('button').simulate('mouseenter')
+      expect(isPortalOpen(container)).toBe(false)
+      fireEvent.mouseEnter(button)
 
-      await wait(BEFORE_DELAY)
+      act(() => {
+        vi.advanceTimersByTime(BEFORE_DELAY)
+      })
 
-      wrapper.update()
-      wrapper.should.have.descendants(PortalInner)
-      wrapper.find('button').simulate('mouseleave')
+      expect(isPortalOpen(container)).toBe(true)
+      fireEvent.mouseLeave(button)
 
-      await wait(BEFORE_DELAY)
+      act(() => {
+        vi.advanceTimersByTime(BEFORE_DELAY)
+      })
 
-      wrapper.update()
-      wrapper.should.have.descendants(PortalInner)
-      wrapper.find('button').simulate('mouseenter')
+      expect(isPortalOpen(container)).toBe(true)
+      fireEvent.mouseEnter(button)
 
-      await wait(DELAY)
+      act(() => {
+        vi.advanceTimersByTime(DELAY)
+      })
 
-      wrapper.update()
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
     })
   })
 
   describe('closeOnPortalMouseLeave', () => {
-    it('does not close the portal on mouseleave of portal when not set', (done) => {
-      wrapperMount(
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('does not close the portal on mouseleave of portal when not set', () => {
+      const { container } = render(
         <Portal trigger={<button />} defaultOpen mouseLeaveDelay={0}>
           <p id='inner' />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
       domEvent.mouseLeave('#inner')
-      setTimeout(() => {
-        wrapper.update()
-        wrapper.should.have.descendants(PortalInner)
-
-        done()
-      }, 1)
+      act(() => {
+        vi.advanceTimersByTime(1)
+      })
+      expect(isPortalOpen(container)).toBe(true)
     })
 
-    it('closes the portal on mouseleave of portal when set', (done) => {
-      wrapperMount(
+    it('closes the portal on mouseleave of portal when set', () => {
+      const { container } = render(
         <Portal closeOnPortalMouseLeave defaultOpen mouseLeaveDelay={0} trigger={<button />}>
           <p id='inner' />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
       domEvent.mouseLeave('#inner')
-      setTimeout(() => {
-        wrapper.update()
-        wrapper.should.not.have.descendants(PortalInner)
-
-        done()
-      }, 1)
+      act(() => {
+        vi.advanceTimersByTime(1)
+      })
+      expect(isPortalOpen(container)).toBe(false)
     })
 
-    it("does not close the portal on mouseleave triggered by the portal's children", (done) => {
-      wrapperMount(
+    it("does not close the portal on mouseleave triggered by the portal's children", () => {
+      const { container } = render(
         <Portal closeOnPortalMouseLeave defaultOpen mouseLeaveDelay={0} trigger={<button />}>
           <div>
             <p id='child' />
           </div>
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
       domEvent.mouseLeave('#child')
-      setTimeout(() => {
-        wrapper.update()
-        wrapper.should.have.descendants(PortalInner)
-
-        done()
-      }, 1)
+      act(() => {
+        vi.advanceTimersByTime(1)
+      })
+      expect(isPortalOpen(container)).toBe(true)
     })
   })
 
   describe('closeOnTriggerMouseLeave + closeOnPortalMouseLeave', () => {
-    it('closes the portal on trigger mouseleave even when portal receives mouseenter within limit', (done) => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('closes the portal on trigger mouseleave even when portal receives mouseenter within limit', () => {
       const delay = 10
-      wrapperMount(
+      const { container } = render(
         <Portal trigger={<button />} defaultOpen closeOnTriggerMouseLeave mouseLeaveDelay={delay}>
           <p id='inner' />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
-      wrapper.find('button').simulate('mouseleave')
+      fireEvent.mouseLeave(container.querySelector('button'))
 
       // Fire a mouseEnter on the portal within the time limit
-      setTimeout(() => {
-        domEvent.mouseEnter('#inner')
-      }, delay - 1)
+      act(() => {
+        vi.advanceTimersByTime(delay - 1)
+      })
+      domEvent.mouseEnter('#inner')
 
       // The portal should close because closeOnPortalMouseLeave not set
-      setTimeout(() => {
-        wrapper.update()
-        wrapper.should.not.have.descendants(PortalInner)
-
-        done()
-      }, delay + 1)
+      act(() => {
+        vi.advanceTimersByTime(2)
+      })
+      expect(isPortalOpen(container)).toBe(false)
     })
 
-    it('does not close the portal on trigger mouseleave when portal receives mouseenter within limit', (done) => {
+    it('does not close the portal on trigger mouseleave when portal receives mouseenter within limit', () => {
       const delay = 10
-      wrapperMount(
+      const { container } = render(
         <Portal
           trigger={<button />}
           defaultOpen
@@ -592,144 +662,138 @@ describe('Portal', () => {
           <p id='inner' />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
-      wrapper.find('button').simulate('mouseleave')
+      fireEvent.mouseLeave(container.querySelector('button'))
 
       // Fire a mouseEnter on the portal within the time limit
-      setTimeout(() => {
-        domEvent.mouseEnter('#inner')
-      }, delay - 1)
+      act(() => {
+        vi.advanceTimersByTime(delay - 1)
+      })
+      domEvent.mouseEnter('#inner')
 
       // The portal should not have closed
-      setTimeout(() => {
-        wrapper.update()
-        wrapper.should.have.descendants(PortalInner)
-
-        done()
-      }, delay + 1)
+      act(() => {
+        vi.advanceTimersByTime(2)
+      })
+      expect(isPortalOpen(container)).toBe(true)
     })
   })
 
   describe('openOnTriggerFocus', () => {
     it('does not open the portal on focus when not set', () => {
-      wrapperMount(
+      const { container } = render(
         <Portal trigger={<button />}>
           <p />
         </Portal>,
       )
-      wrapper.should.not.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(false)
 
-      wrapper.find('button').simulate('focus')
-      wrapper.should.not.have.descendants(PortalInner)
+      fireEvent.focus(container.querySelector('button'))
+      expect(isPortalOpen(container)).toBe(false)
     })
 
     it('opens the portal on focus when set', () => {
-      wrapperMount(
+      const { container } = render(
         <Portal trigger={<button />} openOnTriggerFocus>
           <p id='inner' />
         </Portal>,
       )
-      wrapper.should.not.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(false)
 
-      wrapper.find('button').simulate('focus')
-      wrapper.should.have.descendants(PortalInner)
+      fireEvent.focus(container.querySelector('button'))
+      expect(isPortalOpen(container)).toBe(true)
     })
   })
 
   describe('closeOnTriggerBlur', () => {
     it('does not close the portal on blur when not set', () => {
-      wrapperMount(
+      const { container } = render(
         <Portal trigger={<button />} defaultOpen>
           <p id='inner' />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
-      wrapper.find('button').simulate('blur')
-      wrapper.should.have.descendants(PortalInner)
+      fireEvent.blur(container.querySelector('button'))
+      expect(isPortalOpen(container)).toBe(true)
     })
 
     it('closes the portal on blur when set', () => {
-      wrapperMount(
+      const { container } = render(
         <Portal trigger={<button />} defaultOpen closeOnTriggerBlur>
           <p />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
-      wrapper.find('button').simulate('blur')
-      wrapper.should.not.have.descendants(PortalInner)
+      fireEvent.blur(container.querySelector('button'))
+      expect(isPortalOpen(container)).toBe(false)
     })
   })
 
   describe('closeOnEscape', () => {
     it('closes the portal on escape', () => {
-      wrapperMount(
+      const { container } = render(
         <Portal closeOnEscape defaultOpen>
           <p />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
       domEvent.keyDown(document, { key: 'Escape' })
-      wrapper.update()
-      wrapper.should.not.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(false)
     })
 
     it('does not close the portal on escape when false', () => {
-      wrapperMount(
+      const { container } = render(
         <Portal closeOnEscape={false} defaultOpen>
           <p />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
       domEvent.keyDown(document, { key: 'Escape' })
-      wrapper.update()
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
     })
   })
 
   describe('closeOnDocumentClick', () => {
     it('closes the portal on document click', () => {
-      wrapperMount(
+      const { container } = render(
         <Portal closeOnDocumentClick defaultOpen>
           <p />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
       domEvent.click(document)
-      wrapper.update()
-      wrapper.should.not.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(false)
     })
 
     it('does not close on click inside', () => {
-      wrapperMount(
+      const { container } = render(
         <Portal closeOnDocumentClick defaultOpen>
           <p id='inner' />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
       domEvent.click('#inner')
-      wrapper.update()
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
     })
 
     it('does not close on mousedown inside and mouseup outside', () => {
-      wrapperMount(
+      const { container } = render(
         <Portal closeOnDocumentClick defaultOpen>
           <p id='inner' />
         </Portal>,
       )
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
 
       domEvent.mouseDown('#inner')
       domEvent.click(document)
-      wrapper.update()
-      wrapper.should.have.descendants(PortalInner)
+      expect(isPortalOpen(container)).toBe(true)
     })
   })
 
@@ -738,69 +802,72 @@ describe('Portal', () => {
   // One by one, these auto set/remove focus features were removed and the assertions negated.
   // Leave these tests here to ensure we aren't ever stealing focus.
   describe('focus', () => {
-    it('does not take focus onMount', (done) => {
-      wrapperMount(
+    it('does not take focus onMount', async () => {
+      render(
         <Portal defaultOpen>
           <p id='inner' />
         </Portal>,
       )
 
-      setTimeout(() => {
-        document.activeElement.should.not.equal(document.getElementById('inner'))
-        done()
-      }, 0)
+      await wait(0)
+      expect(document.getElementById('inner')).toBeInTheDocument()
+      expect(document.activeElement).not.toBe(document.getElementById('inner'))
     })
 
-    it('does not take focus on unMount', (done) => {
+    it('does not take focus on unMount', async () => {
       const input = document.createElement('input')
       document.body.appendChild(input)
 
       input.focus()
-      document.activeElement.should.equal(input)
+      expect(document.activeElement).toBe(input)
 
-      wrapperMount(
+      const { rerender, unmount } = render(
         <Portal open>
           <p />
         </Portal>,
       )
-      document.activeElement.should.equal(input)
+      expect(document.activeElement).toBe(input)
 
-      setTimeout(() => {
-        document.activeElement.should.equal(input)
+      await wait(0)
+      expect(document.activeElement).toBe(input)
 
-        wrapper.setProps({ open: false })
-        wrapper.unmount()
+      rerender(
+        <Portal open={false}>
+          <p />
+        </Portal>,
+      )
+      unmount()
 
-        document.activeElement.should.equal(input)
+      expect(document.activeElement).toBe(input)
 
-        document.body.removeChild(input)
-        done()
-      }, 0)
+      document.body.removeChild(input)
     })
 
-    it('does not take focus on re-render', (done) => {
+    it('does not take focus on re-render', async () => {
       const input = document.createElement('input')
       document.body.appendChild(input)
 
       input.focus()
-      document.activeElement.should.equal(input)
+      expect(document.activeElement).toBe(input)
 
-      wrapperMount(
+      const { rerender } = render(
         <Portal defaultOpen>
           <p />
         </Portal>,
       )
-      document.activeElement.should.equal(input)
+      expect(document.activeElement).toBe(input)
 
-      setTimeout(() => {
-        document.activeElement.should.equal(input)
+      await wait(0)
+      expect(document.activeElement).toBe(input)
 
-        wrapper.render()
-        document.activeElement.should.equal(input)
+      rerender(
+        <Portal defaultOpen>
+          <p />
+        </Portal>,
+      )
+      expect(document.activeElement).toBe(input)
 
-        document.body.removeChild(input)
-        done()
-      }, 0)
+      document.body.removeChild(input)
     })
   })
 })

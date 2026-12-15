@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { describe } from 'vitest'
 
 import FeedLike from 'src/views/Feed/FeedLike'
 import * as common from 'test/specs/commonTests'

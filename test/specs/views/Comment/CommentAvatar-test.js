@@ -1,6 +1,8 @@
+import { render } from '@testing-library/react'
 import faker from 'faker'
 import _ from 'lodash'
 import React from 'react'
+import { describe, expect, it } from 'vitest'
 
 import { htmlImageProps } from 'src/lib'
 import CommentAvatar from 'src/views/Comment/CommentAvatar'
@@ -13,9 +15,9 @@ describe('CommentAvatar', () => {
   describe('src', () => {
     it('passes to the "img" element', () => {
       const src = faker.image.imageUrl()
-      const image = shallow(<CommentAvatar src={src} />).find('img')
+      const { container } = render(<CommentAvatar src={src} />)
 
-      image.should.have.prop('src', src)
+      expect(container.querySelector('img')).toHaveAttribute('src', src)
     })
   })
 
@@ -23,11 +25,10 @@ describe('CommentAvatar', () => {
     _.forEach(htmlImageProps, (propName) => {
       it(`passes "${propName}" to the "img" element`, () => {
         const propValue = faker.lorem.word()
-        const image = shallow(<CommentAvatar src='foo.jpg' {...{ [propName]: propValue }} />).find(
-          'img',
-        )
+        const { container } = render(<CommentAvatar src='foo.jpg' {...{ [propName]: propValue }} />)
 
-        image.should.have.prop(propName, propValue)
+        expect(container.querySelector('img')).toHaveAttribute(propName, propValue)
+        expect(container.firstElementChild).not.toHaveAttribute(propName)
       })
     })
   })

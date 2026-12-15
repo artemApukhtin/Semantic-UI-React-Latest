@@ -1,8 +1,12 @@
-import simulant from 'simulant'
+import { createEvent, fireEvent } from '@testing-library/react'
+import _ from 'lodash'
 
 // ----------------------------------------
 // Simulate DOM Events on real DOM nodes
 // ----------------------------------------
+
+// i.e. { keydown: 'keyDown' }
+const eventKeys = _.mapKeys(Object.keys(createEvent), (key) => key.toLowerCase())
 
 /**
  * Generic method for dispatching an event on a DOM node.
@@ -13,9 +17,16 @@ import simulant from 'simulant'
  */
 export const fire = (node, eventType, data = {}) => {
   const DOMNode = typeof node === 'string' ? document.querySelector(node) : node
-  const event = simulant(eventType, data)
+  const eventInit = { bubbles: true, cancelable: true, ...data }
+  const eventKey = eventKeys[eventType.toLowerCase()]
 
-  return simulant.fire(DOMNode, event)
+  const event = eventKey
+    ? createEvent[eventKey](DOMNode, eventInit)
+    : createEvent(eventType, DOMNode, eventInit)
+
+  fireEvent(DOMNode, event)
+
+  return event
 }
 
 /**
